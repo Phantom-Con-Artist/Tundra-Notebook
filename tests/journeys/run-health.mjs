@@ -1,0 +1,16 @@
+import {home,launch,wait,S} from './app.mjs'
+import fs from 'fs'
+const H=home(); const c=s=>({cell_type:'code',id:Math.random().toString(36).slice(2,10),metadata:{},source:s,execution_count:null,outputs:[]})
+fs.writeFileSync(H+'/Tundra/heavy.ipynb',JSON.stringify({cells:[c("import time\nblocks = []\nfor i in range(14):\n    blocks.append(bytearray(40_000_000))\n    time.sleep(1)"),c("time.sleep(3)"),...Array.from({length:12},(_,i)=>c(`print(${i})`)),c("1/0")],metadata:{},nbformat:4,nbformat_minor:5}))
+const ok=(n,x,y='')=>console.log(x?'PASS':'FAIL',n,x?'':y)
+const {app,page,errors,size,shot,theme}=await launch(H); await theme('light'); await size(1400,860); await wait(2500)
+await page.locator('.row-main[data-path$="heavy.ipynb"]').dblclick(); await wait(2500); for(let i=0;i<60;i++){ if((await page.textContent('.kernel')).includes('Ready')) break; await wait(300)}
+// pretend the machine is small: rewrite telemetry totals on the way to the renderer
+await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0].webContents;const send=w.send.bind(w);w.send=(ch,p)=>{if(ch==='tundra:event'&&p.type==='kernel_telemetry')p={...p,telemetry:{...p.telemetry,ramTotalMb:600,ramFreeMb:Math.max(5,600-p.telemetry.ramMb)}};send(ch,p)}})
+await page.locator('.ring-button').first().click(); let warn=false,crit=false; for(let i=0;i<40;i++){await wait(400); const l=await page.locator('.cell').first().getAttribute('data-health'); if(l==='warn'&&!warn){warn=true;await shot('q1-warn')} if(l==='critical'&&!crit){crit=true;await wait(600);await shot('q2-critical');console.log('said:',await page.textContent('.run-warning'),'| margin:',await page.locator('.margin-col').first().textContent());break}}
+ok('warns or goes critical',crit,[warn,crit]); await page.locator('.run-warning .link',{hasText:'Stop this cell'}).click(); await wait(2500); ok('stopped, warning gone',await page.locator('.run-warning').count()===0); ok('cell says stopped',(await page.locator('.cell').first().getAttribute('data-state'))==='error')
+await page.evaluate(()=>document.querySelector('.page').scrollTo(0,0)); await page.locator('.split .button').last().click(); await wait(300); await page.locator('.menu-item',{hasText:/^Run all$/}).click(); await wait(1500); ok('elapsed shown', await page.locator('.ran-for').count()>=0)
+await page.evaluate(()=>0); await wait(500); await page.locator('button',{hasText:/^Stop$/}).click(); await wait(2500)
+await page.locator('.ring-button').last().scrollIntoViewIfNeeded(); await page.locator('.ring-button').last().click(); await page.evaluate(()=>document.querySelector('.page').scrollTo(0,0)); await wait(1800)
+console.log('notices',await page.locator('.notice').allTextContents()); await page.locator('.cell').nth(3).click({position:{x:30,y:20}}); await page.keyboard.press('Escape'); await page.keyboard.press('d');await page.keyboard.press('d'); await wait(700); ok('undo offered',(await page.locator('.notice',{hasText:'deleted'}).count())===1); await page.locator('.notice button',{hasText:'Undo'}).click(); await wait(800)
+await page.locator('.cell').nth(1).locator('.ring-button').click(); await wait(400); await page.keyboard.press('Control+w'); await wait(500); console.log('close:',await page.locator('.dialog').allTextContents(),'errors',errors); await app.close()

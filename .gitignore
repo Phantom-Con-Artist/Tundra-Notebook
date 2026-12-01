@@ -1,0 +1,16 @@
+node_modules/
+out/
+dist/
+*.tsbuildinfo
+__pycache__/
+.env
+.env.*
+.DS_Store
+
+# Working notes, for this machine only
+session.md
+docs/superpowers/
+docs/design/prompt-handoff.md
+docs/design/product.md
+docs/design/design-reasoning.md
+docs/design/evidence/

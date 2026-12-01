@@ -1,0 +1,377 @@
+/* ------------------------------------------------------------------- Frame */
+
+.app {
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  height: 100dvh;
+  min-width: 0;
+  background: var(--ground);
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 44px;
+  padding-left: var(--s3);
+  user-select: none;
+  -webkit-app-region: drag;
+}
+.title :is(button, nav) {
+  -webkit-app-region: no-drag;
+}
+.mark-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-control);
+}
+.mark-button:hover {
+  background: var(--hover);
+}
+.menubar {
+  display: flex;
+}
+.menu-trigger {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: var(--r-control);
+  color: var(--soft);
+}
+.menu-trigger:hover,
+.menu-trigger[data-state="open"],
+.menu-trigger[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--ink);
+}
+.menu-compact {
+  display: none;
+  align-items: center;
+}
+.goto {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  flex: 0 1 400px;
+  min-width: 0;
+  min-height: 32px;
+  margin-inline: auto;
+  padding: 0 var(--s3);
+  border-radius: var(--r-control);
+  color: var(--soft);
+  border-width: 1px;
+}
+.goto-short {
+  display: none;
+}
+.goto > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.goto:hover {
+  color: var(--ink);
+  border-color: var(--edge);
+}
+.kernel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: var(--r-control);
+  white-space: nowrap;
+}
+.kernel .ring {
+  font-size: 17px;
+}
+.kernel .ring circle {
+  stroke-width: 3.6;
+}
+.kernel:hover,
+.kernel[aria-expanded="true"],
+.kernel[data-state="open"] {
+  background: var(--hover);
+}
+.kernel-env {
+  color: var(--soft);
+}
+.window-controls {
+  display: flex;
+  align-self: stretch;
+}
+.window-controls button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  color: var(--soft);
+}
+.window-controls svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+}
+.window-controls button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.window-controls .window-close:hover {
+  background: var(--error-light);
+  color: var(--lit);
+}
+
+.bar {
+  display: flex;
+  align-items: stretch;
+  gap: var(--s5);
+  min-height: 44px;
+  padding: 0 var(--s3);
+  border-bottom-width: 1px;
+}
+.tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: var(--s1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+  color: var(--soft);
+}
+.tab-name {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 100%;
+  max-width: 260px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+.tab-name .ring {
+  font-size: 15px;
+}
+.tab-name .ring circle {
+  stroke-width: 4;
+}
+.tab:hover,
+.tab[data-active] {
+  color: var(--ink);
+}
+.tab[data-active] .tab-name {
+  font-weight: 680;
+}
+.tab[data-active]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--ink);
+}
+.tab-close {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin: 0 var(--s1) 0 -6px;
+  border-radius: var(--r-control);
+  color: var(--faint);
+}
+.tab-close:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.tab-close svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+.unsaved {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--r-round);
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+.tab-new {
+  align-self: center;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex: none;
+}
+.truth {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: var(--r-control);
+  white-space: nowrap;
+}
+.truth .nb-ring {
+  font-size: 22px;
+}
+.truth:hover,
+.truth[aria-expanded="true"] {
+  background: var(--hover);
+}
+.say-error {
+  color: var(--error);
+}
+.say-stale {
+  color: var(--stale);
+}
+.say-running {
+  color: var(--running);
+}
+.say-fresh {
+  color: var(--fresh);
+}
+
+.work {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 36px;
+  padding: 0 var(--s2);
+  overflow: hidden;
+  border-top-width: 1px;
+  font-size: var(--t-meta);
+  color: var(--soft);
+  white-space: nowrap;
+}
+.status button {
+  min-height: 26px;
+  padding: 0 var(--s2);
+  border-radius: var(--r-control);
+}
+.status button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.status button[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 680;
+}
+.status-mode {
+  min-width: 4.6rem;
+  padding-left: var(--s3);
+  border-left: 1px solid var(--line);
+  font-weight: 680;
+  color: var(--ink);
+}
+.hints {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+  height: 26px;
+  overflow: hidden;
+}
+.hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hint kbd {
+  color: var(--ink);
+}
+/* The Vault has no kernel, so it shows the system instead */
+.app[data-view="vault"] :is(.status-docks, .status-agents, .status-facts, .kernel) {
+  display: none;
+}
+.app:not([data-view="vault"]) .status-system {
+  display: none;
+}
+.app[data-view="vault"] .status-mode {
+  border-left: 0;
+}
+.status-system {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  padding-right: var(--s2);
+}
+.status-system > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.status-system .ring {
+  font-size: 14px;
+}
+.status-system .ring circle {
+  stroke-width: 4;
+}
+.status [data-error] {
+  color: var(--error);
+}
+
+/* --------------------------------------------------- The app around the frame */
+
+html[data-platform="darwin"] .title {
+  padding-left: 84px;
+}
+html:not([data-maximized="true"]):not([data-platform="darwin"]) .app {
+  border: 1px solid var(--line);
+}
+.app-wait {
+  padding: var(--s7);
+  color: var(--soft);
+}
+.work[hidden] {
+  display: none;
+}
+.tab-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.truth-at {
+  position: relative;
+}
+.truth-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+}
+.truth [role="status"] {
+  font-variant-numeric: tabular-nums;
+}
+.say-idle {
+  color: var(--idle);
+}
+.truth-name {
+  font-size: inherit;
+  font-weight: 680;
+}
+.truth-acts {
+  display: flex;
+  gap: var(--s2);
+}
+.truth-acts:empty {
+  display: none;
+}
+.truth-pop > .meta {
+  margin-bottom: var(--s2);
+}
+.hint {
+  white-space: nowrap;
+}

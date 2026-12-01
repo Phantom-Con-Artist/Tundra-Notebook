@@ -1,0 +1,143 @@
+/* ------------------------------------------------- What an agent wrote, as a diff */
+
+.change {
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  overflow: hidden;
+}
+.change + .change,
+.agent-work > .change {
+  margin-top: var(--s1);
+}
+.change-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s2);
+  min-height: 32px;
+  padding: 0 var(--s2);
+  font-size: var(--t-meta);
+}
+.change-head .link {
+  font-size: var(--t-meta);
+}
+.change-count {
+  font: 400 var(--t-meta) var(--code);
+  color: var(--soft);
+}
+.change .diff {
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+}
+.head-split {
+  width: 1px;
+  height: 18px;
+  background: var(--line);
+}
+.cm-line.cm-agent-added {
+  background: color-mix(in oklch, var(--fresh-light) 16%, transparent);
+  box-shadow: inset 3px 0 0 var(--fresh-light);
+}
+.cm-agent-removed {
+  padding-left: 10px;
+  background: color-mix(in oklch, var(--error-light) 12%, transparent);
+  box-shadow: inset 3px 0 0 var(--error-light);
+  color: var(--soft);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in oklch, var(--error-light) 60%, transparent);
+  white-space: pre;
+  user-select: none;
+}
+.cell[data-agent-new] .panel {
+  box-shadow: inset 3px 0 0 var(--fresh-light);
+}
+.review {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s3);
+  padding: 2px 0 0 21px;
+  font-size: var(--t-meta);
+  color: var(--soft);
+}
+.review > .diff {
+  flex: 1 0 100%;
+}
+
+/* ------------------------------------------------------------- Panels that resize */
+
+.dock,
+.places,
+.preview {
+  position: relative;
+}
+.dock-left {
+  width: var(--w-left, 288px);
+}
+.dock-left:is([data-panel="sequence"], [data-panel="history"], [data-panel="git"], [data-panel="runtime"], [data-panel="variables"], [data-panel="packages"]) {
+  width: var(--w-left, clamp(320px, 28vw, 440px));
+}
+.dock-right {
+  width: var(--w-right, clamp(340px, 36vw, 560px));
+}
+.vault {
+  grid-template-columns: var(--w-places, 236px) minmax(0, 1fr) auto;
+}
+.preview {
+  width: var(--w-preview, clamp(320px, 31vw, 460px));
+}
+.dock,
+.places,
+.preview {
+  max-width: 70vw;
+}
+.resize {
+  position: absolute;
+  inset-block: 0;
+  z-index: 4;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.resize[data-edge="right"] {
+  right: -5px;
+}
+.resize[data-edge="left"] {
+  left: -5px;
+}
+:is(.places, .preview) > .resize[data-edge="right"] {
+  right: 0;
+}
+:is(.places, .preview) > .resize[data-edge="left"] {
+  left: 0;
+}
+.resize::after {
+  content: "";
+  position: absolute;
+  inset: 0 3.5px;
+  background: var(--edge);
+  opacity: 0;
+  transition: opacity var(--m-fast) var(--ease);
+}
+.resize:is(:hover, :active, :focus-visible)::after {
+  opacity: 1;
+}
+.resize:focus-visible {
+  outline: none;
+}
+.resize:focus-visible::after {
+  background: var(--ink);
+}
+@media (max-width: 760px) {
+  .dock.dock-left,
+  .dock.dock-right {
+    position: absolute;
+    width: auto;
+    max-width: none;
+  }
+  .resize {
+    display: none;
+  }
+}

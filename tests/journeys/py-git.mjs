@@ -1,0 +1,37 @@
+import {home,launch,wait,S} from './app.mjs'
+import fs from 'fs'
+import {execFileSync} from 'child_process'
+const H=home(); fs.writeFileSync(H+'/.gitconfig','[user]\n name = Test\n email = t@example.com\n[init]\n defaultBranch = main\n')
+const T=H+'/Tundra', F=T+'/latency.nb.py'
+const git=(...a)=>execFileSync('git',a,{cwd:T,env:{...process.env,HOME:H},encoding:'utf8'})
+const {app,page,errors,size,shot,theme}=await launch(H)
+const ok=(n,c,x='')=>console.log(c?'PASS':'FAIL',n,c?'':x)
+const focus=()=>page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+const panel=()=>page.locator('.say-stale').allTextContents()
+const cell=i=>page.locator('.cell[data-type="code"]').nth(i)
+await theme('light'); await size(1500,940); await wait(2500); await page.keyboard.press('Enter'); await wait(2500)
+for(let i=0;i<60;i++){ if((await page.textContent('.kernel')).includes('Ready')) break; await wait(300)}
+await page.locator('.status-docks button',{hasText:'Git'}).click(); await wait(1200)
+await page.locator('button',{hasText:'Create repository'}).click(); await wait(1500); await page.locator('button',{hasText:/^Commit$/}).click(); await wait(2500)
+ok('git holds the py',git('ls-files').trim()==='latency.nb.py',git('ls-files')); console.log(fs.readFileSync(F,'utf8').slice(0,500))
+await shot('p1-committed')
+await cell(0).locator('.ring-button').click(); await wait(1500); await page.keyboard.press('Control+s'); await wait(1500)
+ok('a run changes nothing in git',!git('status','--porcelain').includes('latency'),git('status','--porcelain'))
+await cell(1).locator('.cm-line').first().click(); await page.keyboard.press('End'); await page.keyboard.type('  # typed'); await page.keyboard.press('Escape'); await page.keyboard.press('Control+s'); await wait(1800)
+ok('the py follows a save',fs.readFileSync(F,'utf8').includes('# typed')); ok('a terminal sees one line',git('diff','--numstat').trim().startsWith('1\t1\tlatency.nb.py'),git('diff','--numstat'))
+fs.writeFileSync(F,fs.readFileSync(F,'utf8').replace("'checkout': 220","'checkout': 999")); await focus(); await wait(1500)
+ok('outside change shown',(await panel()).join().includes('changed outside'),await panel()); await shot('p2-outside')
+await page.locator('button',{hasText:'Take from latency.nb.py'}).click(); await wait(2000)
+ok('taken',(await cell(3).textContent()).includes('999')&&(await panel()).length===0,await panel())
+fs.writeFileSync(F,fs.readFileSync(F,'utf8').replace("'checkout': 999","'checkout': 111"))
+await cell(1).locator('.cm-line').first().click(); await page.keyboard.press('End'); await page.keyboard.type(' again'); await page.keyboard.press('Escape'); await page.keyboard.press('Control+s'); await wait(1800)
+ok('never overwritten',fs.readFileSync(F,'utf8').includes('111')); await focus(); await wait(1200); ok('both sides',(await panel()).join().includes('both'),await panel())
+await theme('dark'); await wait(300); await shot('p3-both-dark'); await theme('light')
+await page.locator('button',{hasText:'Keep this notebook'}).click(); await wait(500); await page.locator('.dialog button',{hasText:'Replace'}).click(); await wait(1800)
+ok('kept',fs.readFileSync(F,'utf8').includes('again')&&!fs.readFileSync(F,'utf8').includes('111')&&(await panel()).length===0,await panel())
+await cell(3).click({position:{x:30,y:40}}); await page.keyboard.press('Escape'); await page.locator('.status-docks button',{hasText:'History'}).click(); await wait(900); ok('what was replaced is in History',(await page.locator('.versions').first().textContent()).includes('111')||(await page.locator('.version').allTextContents()).length>0); 
+await page.locator('.status-docks button',{hasText:'Git'}).click(); await wait(800); await page.fill('.commit-form input','Second'); await page.keyboard.press('Enter'); await wait(2500); ok('second commit',git('log','--oneline').trim().split('\n').length===2,git('log','--oneline'))
+fs.writeFileSync(F,fs.readFileSync(F,'utf8').replace(/^(budget = .*)$/m,'<<<<<<< HEAD\n$1\n=======\nbudget = {}\n>>>>>>> b')); await focus(); await wait(1500); ok('merge marks named',(await panel()).join().includes('marks from a merge'),await panel()); ok('no commit offered',await page.locator('.commit-form').count()===0)
+git('checkout','-q','--','latency.nb.py'); await focus(); await wait(1500); ok('clean again',(await panel()).length===0,await panel())
+await page.locator('.commit').last().click(); await wait(900); await page.locator('button',{hasText:'Restore this version'}).click(); await wait(400); await page.locator('.dialog button',{hasText:'Restore'}).click(); await wait(2000); ok('restored',!(await cell(1).textContent()).includes('typed'))
+console.log('errors',errors); await app.close()

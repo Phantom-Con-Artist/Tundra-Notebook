@@ -1,0 +1,722 @@
+[
+ {
+  "name": "light: ink on ground",
+  "fg": "#161E2D",
+  "bg": "#E7EEF5",
+  "req": 7
+ },
+ {
+  "name": "light: ink on lit",
+  "fg": "#161E2D",
+  "bg": "#FEFDFA",
+  "req": 7
+ },
+ {
+  "name": "light: ink on hover",
+  "fg": "#161E2D",
+  "bg": "#DBE4ED",
+  "req": 7
+ },
+ {
+  "name": "light: ink on select",
+  "fg": "#161E2D",
+  "bg": "#BCD7F0",
+  "req": 7
+ },
+ {
+  "name": "light: soft on ground",
+  "fg": "#46505F",
+  "bg": "#E7EEF5",
+  "req": 4.5
+ },
+ {
+  "name": "light: soft on lit",
+  "fg": "#46505F",
+  "bg": "#FEFDFA",
+  "req": 4.5
+ },
+ {
+  "name": "light: soft on hover",
+  "fg": "#46505F",
+  "bg": "#DBE4ED",
+  "req": 4.5
+ },
+ {
+  "name": "light: soft on select",
+  "fg": "#46505F",
+  "bg": "#BCD7F0",
+  "req": 4.5
+ },
+ {
+  "name": "light: faint on ground",
+  "fg": "#596370",
+  "bg": "#E7EEF5",
+  "req": 4.5
+ },
+ {
+  "name": "light: faint on lit",
+  "fg": "#596370",
+  "bg": "#FEFDFA",
+  "req": 4.5
+ },
+ {
+  "name": "light: faint on hover",
+  "fg": "#596370",
+  "bg": "#DBE4ED",
+  "req": 4.5
+ },
+ {
+  "name": "light: button label on ink fill",
+  "fg": "#FEFDFA",
+  "bg": "#161E2D",
+  "req": 7
+ },
+ {
+  "name": "light: error word on ground",
+  "fg": "#B01E25",
+  "bg": "#E7EEF5",
+  "req": 4.5
+ },
+ {
+  "name": "light: error word on lit",
+  "fg": "#B01E25",
+  "bg": "#FEFDFA",
+  "req": 4.5
+ },
+ {
+  "name": "light: error word on hover",
+  "fg": "#B01E25",
+  "bg": "#DBE4ED",
+  "req": 4.5
+ },
+ {
+  "name": "light: error light on ground",
+  "fg": "#C71F2A",
+  "bg": "#E7EEF5",
+  "req": 3
+ },
+ {
+  "name": "light: error light on lit",
+  "fg": "#C71F2A",
+  "bg": "#FEFDFA",
+  "req": 3
+ },
+ {
+  "name": "light: stale word on ground",
+  "fg": "#89540D",
+  "bg": "#E7EEF5",
+  "req": 4.5
+ },
+ {
+  "name": "light: stale word on lit",
+  "fg": "#89540D",
+  "bg": "#FEFDFA",
+  "req": 4.5
+ },
+ {
+  "name": "light: stale word on hover",
+  "fg": "#89540D",
+  "bg": "#DBE4ED",
+  "req": 4.5
+ },
+ {
+  "name": "light: stale light on ground",
+  "fg": "#B9770E",
+  "bg": "#E7EEF5",
+  "req": 3
+ },
+ {
+  "name": "light: stale light on lit",
+  "fg": "#B9770E",
+  "bg": "#FEFDFA",
+  "req": 3
+ },
+ {
+  "name": "light: fresh word on ground",
+  "fg": "#206C47",
+  "bg": "#E7EEF5",
+  "req": 4.5
+ },
+ {
+  "name": "light: fresh word on lit",
+  "fg": "#206C47",
+  "bg": "#FEFDFA",
+  "req": 4.5
+ },
+ {
+  "name": "light: fresh word on hover",
+  "fg": "#206C47",
+  "bg": "#DBE4ED",
+  "req": 4.5
+ },
+ {
+  "name": "light: fresh light on ground",
+  "fg": "#208758",
+  "bg": "#E7EEF5",
+  "req": 3
+ },
+ {
+  "name": "light: fresh light on lit",
+  "fg": "#208758",
+  "bg": "#FEFDFA",
+  "req": 3
+ },
+ {
+  "name": "light: running word on ground",
+  "fg": "#1961AA",
+  "bg": "#E7EEF5",
+  "req": 4.5
+ },
+ {
+  "name": "light: running word on lit",
+  "fg": "#1961AA",
+  "bg": "#FEFDFA",
+  "req": 4.5
+ },
+ {
+  "name": "light: running word on hover",
+  "fg": "#1961AA",
+  "bg": "#DBE4ED",
+  "req": 4.5
+ },
+ {
+  "name": "light: running light on ground",
+  "fg": "#1A71C4",
+  "bg": "#E7EEF5",
+  "req": 3
+ },
+ {
+  "name": "light: running light on lit",
+  "fg": "#1A71C4",
+  "bg": "#FEFDFA",
+  "req": 3
+ },
+ {
+  "name": "light: idle word on ground",
+  "fg": "#596370",
+  "bg": "#E7EEF5",
+  "req": 4.5
+ },
+ {
+  "name": "light: idle word on lit",
+  "fg": "#596370",
+  "bg": "#FEFDFA",
+  "req": 4.5
+ },
+ {
+  "name": "light: idle word on hover",
+  "fg": "#596370",
+  "bg": "#DBE4ED",
+  "req": 4.5
+ },
+ {
+  "name": "light: idle light on ground",
+  "fg": "#77818F",
+  "bg": "#E7EEF5",
+  "req": 3
+ },
+ {
+  "name": "light: idle light on lit",
+  "fg": "#77818F",
+  "bg": "#FEFDFA",
+  "req": 3
+ },
+ {
+  "name": "light: unverified word on ground",
+  "fg": "#804293",
+  "bg": "#E7EEF5",
+  "req": 4.5
+ },
+ {
+  "name": "light: unverified word on lit",
+  "fg": "#804293",
+  "bg": "#FEFDFA",
+  "req": 4.5
+ },
+ {
+  "name": "light: unverified word on hover",
+  "fg": "#804293",
+  "bg": "#DBE4ED",
+  "req": 4.5
+ },
+ {
+  "name": "light: unverified light on ground",
+  "fg": "#9A50B0",
+  "bg": "#E7EEF5",
+  "req": 3
+ },
+ {
+  "name": "light: unverified light on lit",
+  "fg": "#9A50B0",
+  "bg": "#FEFDFA",
+  "req": 3
+ },
+ {
+  "name": "light: keyword on lit",
+  "fg": "#5D408A",
+  "bg": "#FEFDFA",
+  "req": 4.5
+ },
+ {
+  "name": "light: keyword on select",
+  "fg": "#5D408A",
+  "bg": "#BCD7F0",
+  "req": 4.5
+ },
+ {
+  "name": "light: keyword on ground",
+  "fg": "#5D408A",
+  "bg": "#E7EEF5",
+  "req": 4.5
+ },
+ {
+  "name": "light: string on lit",
+  "fg": "#436230",
+  "bg": "#FEFDFA",
+  "req": 4.5
+ },
+ {
+  "name": "light: string on select",
+  "fg": "#436230",
+  "bg": "#BCD7F0",
+  "req": 4.5
+ },
+ {
+  "name": "light: string on ground",
+  "fg": "#436230",
+  "bg": "#E7EEF5",
+  "req": 4.5
+ },
+ {
+  "name": "light: number on lit",
+  "fg": "#8F414E",
+  "bg": "#FEFDFA",
+  "req": 4.5
+ },
+ {
+  "name": "light: number on select",
+  "fg": "#8F414E",
+  "bg": "#BCD7F0",
+  "req": 4.5
+ },
+ {
+  "name": "light: number on ground",
+  "fg": "#8F414E",
+  "bg": "#E7EEF5",
+  "req": 4.5
+ },
+ {
+  "name": "light: function on lit",
+  "fg": "#2B4E7A",
+  "bg": "#FEFDFA",
+  "req": 4.5
+ },
+ {
+  "name": "light: function on select",
+  "fg": "#2B4E7A",
+  "bg": "#BCD7F0",
+  "req": 4.5
+ },
+ {
+  "name": "light: function on ground",
+  "fg": "#2B4E7A",
+  "bg": "#E7EEF5",
+  "req": 4.5
+ },
+ {
+  "name": "light: edge on ground",
+  "fg": "#727F8E",
+  "bg": "#E7EEF5",
+  "req": 3
+ },
+ {
+  "name": "light: edge on lit",
+  "fg": "#727F8E",
+  "bg": "#FEFDFA",
+  "req": 3
+ },
+ {
+  "name": "light: edge on hover",
+  "fg": "#727F8E",
+  "bg": "#DBE4ED",
+  "req": 3
+ },
+ {
+  "name": "light: focus ring (ink) on ground",
+  "fg": "#161E2D",
+  "bg": "#E7EEF5",
+  "req": 3
+ },
+ {
+  "name": "light: focus ring (ink) on lit",
+  "fg": "#161E2D",
+  "bg": "#FEFDFA",
+  "req": 3
+ },
+ {
+  "name": "light: focus ring (ink) on hover",
+  "fg": "#161E2D",
+  "bg": "#DBE4ED",
+  "req": 3
+ },
+ {
+  "name": "dark: ink on ground",
+  "fg": "#ECE9E4",
+  "bg": "#10131A",
+  "req": 7
+ },
+ {
+  "name": "dark: ink on lit",
+  "fg": "#ECE9E4",
+  "bg": "#22201E",
+  "req": 7
+ },
+ {
+  "name": "dark: ink on hover",
+  "fg": "#ECE9E4",
+  "bg": "#1B1F27",
+  "req": 7
+ },
+ {
+  "name": "dark: ink on select",
+  "fg": "#ECE9E4",
+  "bg": "#2A3F54",
+  "req": 7
+ },
+ {
+  "name": "dark: soft on ground",
+  "fg": "#BCB8B2",
+  "bg": "#10131A",
+  "req": 4.5
+ },
+ {
+  "name": "dark: soft on lit",
+  "fg": "#BCB8B2",
+  "bg": "#22201E",
+  "req": 4.5
+ },
+ {
+  "name": "dark: soft on hover",
+  "fg": "#BCB8B2",
+  "bg": "#1B1F27",
+  "req": 4.5
+ },
+ {
+  "name": "dark: soft on select",
+  "fg": "#BCB8B2",
+  "bg": "#2A3F54",
+  "req": 4.5
+ },
+ {
+  "name": "dark: faint on ground",
+  "fg": "#9B968F",
+  "bg": "#10131A",
+  "req": 4.5
+ },
+ {
+  "name": "dark: faint on lit",
+  "fg": "#9B968F",
+  "bg": "#22201E",
+  "req": 4.5
+ },
+ {
+  "name": "dark: faint on hover",
+  "fg": "#9B968F",
+  "bg": "#1B1F27",
+  "req": 4.5
+ },
+ {
+  "name": "dark: button label on ink fill",
+  "fg": "#22201E",
+  "bg": "#ECE9E4",
+  "req": 7
+ },
+ {
+  "name": "dark: error word on ground",
+  "fg": "#F98078",
+  "bg": "#10131A",
+  "req": 4.5
+ },
+ {
+  "name": "dark: error word on lit",
+  "fg": "#F98078",
+  "bg": "#22201E",
+  "req": 4.5
+ },
+ {
+  "name": "dark: error word on hover",
+  "fg": "#F98078",
+  "bg": "#1B1F27",
+  "req": 4.5
+ },
+ {
+  "name": "dark: error light on ground",
+  "fg": "#F75D59",
+  "bg": "#10131A",
+  "req": 3
+ },
+ {
+  "name": "dark: error light on lit",
+  "fg": "#F75D59",
+  "bg": "#22201E",
+  "req": 3
+ },
+ {
+  "name": "dark: stale word on ground",
+  "fg": "#F3C46B",
+  "bg": "#10131A",
+  "req": 4.5
+ },
+ {
+  "name": "dark: stale word on lit",
+  "fg": "#F3C46B",
+  "bg": "#22201E",
+  "req": 4.5
+ },
+ {
+  "name": "dark: stale word on hover",
+  "fg": "#F3C46B",
+  "bg": "#1B1F27",
+  "req": 4.5
+ },
+ {
+  "name": "dark: stale light on ground",
+  "fg": "#F7B746",
+  "bg": "#10131A",
+  "req": 3
+ },
+ {
+  "name": "dark: stale light on lit",
+  "fg": "#F7B746",
+  "bg": "#22201E",
+  "req": 3
+ },
+ {
+  "name": "dark: fresh word on ground",
+  "fg": "#7CD8A4",
+  "bg": "#10131A",
+  "req": 4.5
+ },
+ {
+  "name": "dark: fresh word on lit",
+  "fg": "#7CD8A4",
+  "bg": "#22201E",
+  "req": 4.5
+ },
+ {
+  "name": "dark: fresh word on hover",
+  "fg": "#7CD8A4",
+  "bg": "#1B1F27",
+  "req": 4.5
+ },
+ {
+  "name": "dark: fresh light on ground",
+  "fg": "#5AD093",
+  "bg": "#10131A",
+  "req": 3
+ },
+ {
+  "name": "dark: fresh light on lit",
+  "fg": "#5AD093",
+  "bg": "#22201E",
+  "req": 3
+ },
+ {
+  "name": "dark: running word on ground",
+  "fg": "#7DBAF4",
+  "bg": "#10131A",
+  "req": 4.5
+ },
+ {
+  "name": "dark: running word on lit",
+  "fg": "#7DBAF4",
+  "bg": "#22201E",
+  "req": 4.5
+ },
+ {
+  "name": "dark: running word on hover",
+  "fg": "#7DBAF4",
+  "bg": "#1B1F27",
+  "req": 4.5
+ },
+ {
+  "name": "dark: running light on ground",
+  "fg": "#4FA3F4",
+  "bg": "#10131A",
+  "req": 3
+ },
+ {
+  "name": "dark: running light on lit",
+  "fg": "#4FA3F4",
+  "bg": "#22201E",
+  "req": 3
+ },
+ {
+  "name": "dark: idle word on ground",
+  "fg": "#999FA7",
+  "bg": "#10131A",
+  "req": 4.5
+ },
+ {
+  "name": "dark: idle word on lit",
+  "fg": "#999FA7",
+  "bg": "#22201E",
+  "req": 4.5
+ },
+ {
+  "name": "dark: idle word on hover",
+  "fg": "#999FA7",
+  "bg": "#1B1F27",
+  "req": 4.5
+ },
+ {
+  "name": "dark: idle light on ground",
+  "fg": "#747B83",
+  "bg": "#10131A",
+  "req": 3
+ },
+ {
+  "name": "dark: idle light on lit",
+  "fg": "#747B83",
+  "bg": "#22201E",
+  "req": 3
+ },
+ {
+  "name": "dark: unverified word on ground",
+  "fg": "#D5A1E5",
+  "bg": "#10131A",
+  "req": 4.5
+ },
+ {
+  "name": "dark: unverified word on lit",
+  "fg": "#D5A1E5",
+  "bg": "#22201E",
+  "req": 4.5
+ },
+ {
+  "name": "dark: unverified word on hover",
+  "fg": "#D5A1E5",
+  "bg": "#1B1F27",
+  "req": 4.5
+ },
+ {
+  "name": "dark: unverified light on ground",
+  "fg": "#CB84E1",
+  "bg": "#10131A",
+  "req": 3
+ },
+ {
+  "name": "dark: unverified light on lit",
+  "fg": "#CB84E1",
+  "bg": "#22201E",
+  "req": 3
+ },
+ {
+  "name": "dark: keyword on lit",
+  "fg": "#CAB0EA",
+  "bg": "#22201E",
+  "req": 4.5
+ },
+ {
+  "name": "dark: keyword on select",
+  "fg": "#CAB0EA",
+  "bg": "#2A3F54",
+  "req": 4.5
+ },
+ {
+  "name": "dark: keyword on ground",
+  "fg": "#CAB0EA",
+  "bg": "#10131A",
+  "req": 4.5
+ },
+ {
+  "name": "dark: string on lit",
+  "fg": "#B3D3A2",
+  "bg": "#22201E",
+  "req": 4.5
+ },
+ {
+  "name": "dark: string on select",
+  "fg": "#B3D3A2",
+  "bg": "#2A3F54",
+  "req": 4.5
+ },
+ {
+  "name": "dark: string on ground",
+  "fg": "#B3D3A2",
+  "bg": "#10131A",
+  "req": 4.5
+ },
+ {
+  "name": "dark: number on lit",
+  "fg": "#F0A8A7",
+  "bg": "#22201E",
+  "req": 4.5
+ },
+ {
+  "name": "dark: number on select",
+  "fg": "#F0A8A7",
+  "bg": "#2A3F54",
+  "req": 4.5
+ },
+ {
+  "name": "dark: number on ground",
+  "fg": "#F0A8A7",
+  "bg": "#10131A",
+  "req": 4.5
+ },
+ {
+  "name": "dark: function on lit",
+  "fg": "#A4C9E9",
+  "bg": "#22201E",
+  "req": 4.5
+ },
+ {
+  "name": "dark: function on select",
+  "fg": "#A4C9E9",
+  "bg": "#2A3F54",
+  "req": 4.5
+ },
+ {
+  "name": "dark: function on ground",
+  "fg": "#A4C9E9",
+  "bg": "#10131A",
+  "req": 4.5
+ },
+ {
+  "name": "dark: edge on ground",
+  "fg": "#69717C",
+  "bg": "#10131A",
+  "req": 3
+ },
+ {
+  "name": "dark: edge on lit",
+  "fg": "#69717C",
+  "bg": "#22201E",
+  "req": 3
+ },
+ {
+  "name": "dark: edge on hover",
+  "fg": "#69717C",
+  "bg": "#1B1F27",
+  "req": 3
+ },
+ {
+  "name": "dark: focus ring (ink) on ground",
+  "fg": "#ECE9E4",
+  "bg": "#10131A",
+  "req": 3
+ },
+ {
+  "name": "dark: focus ring (ink) on lit",
+  "fg": "#ECE9E4",
+  "bg": "#22201E",
+  "req": 3
+ },
+ {
+  "name": "dark: focus ring (ink) on hover",
+  "fg": "#ECE9E4",
+  "bg": "#1B1F27",
+  "req": 3
+ }
+]

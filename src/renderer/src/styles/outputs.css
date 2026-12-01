@@ -1,0 +1,122 @@
+/* What a cell printed, drew or failed with */
+
+.outputs > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.out-stderr {
+  padding-left: var(--s3);
+  border-left: 2px solid var(--stale-light);
+}
+.out-image {
+  display: block;
+  max-width: 100%;
+  border-radius: var(--r-control);
+  /* Plots assume a light page, so they keep one in both themes */
+  background: oklch(0.993 0.0035 85);
+}
+.outputs > .html-block {
+  width: 100%;
+}
+.html-frame {
+  display: block;
+  width: 100%;
+  border: 0;
+}
+.html-frame-active {
+  height: 440px;
+  resize: vertical;
+  overflow: auto;
+}
+.output-note {
+  font-size: var(--t-meta);
+  color: var(--soft);
+}
+.outputs .link {
+  font-size: var(--t-meta);
+}
+.failure {
+  display: grid;
+  gap: var(--s1);
+  width: 100%;
+}
+.failure-head {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.input-prompt {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  max-width: 68ch;
+  margin: var(--s2) var(--s4) var(--s1) 21px;
+}
+.input-prompt label {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex: 1;
+  min-width: 0;
+  font: 400 var(--t-meta)/1.4 var(--code);
+}
+.input-prompt .input {
+  flex: 1;
+  min-width: 80px;
+}
+
+.prose {
+  /* Untrusted content stays inside its own box, whatever its styles say */
+  contain: layout paint;
+  /* Room for descenders inside that box */
+  padding-bottom: var(--s1);
+}
+.prose :is(h4, h5, h6) {
+  font-size: var(--t-prose);
+  font-weight: 680;
+}
+.prose :is(ul, ol) {
+  padding-left: 1.4em;
+}
+.prose ul {
+  list-style: disc;
+}
+.prose ol {
+  list-style: decimal;
+}
+.prose pre {
+  padding: 10px var(--s4);
+  overflow-x: auto;
+  border-radius: var(--r-surface);
+  background: var(--lit);
+  font: 400 var(--t-meta)/1.6 var(--code);
+}
+.prose pre code {
+  font: inherit;
+}
+.prose blockquote {
+  padding-left: var(--s4);
+  border-left: 2px solid var(--line);
+  color: var(--soft);
+}
+.prose table {
+  border-collapse: collapse;
+  font-size: var(--t-ui);
+  font-variant-numeric: tabular-nums;
+}
+.prose :is(th, td) {
+  padding: 3px var(--s5) 3px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.prose hr {
+  border-top: 1px solid var(--line);
+}
+.prose img {
+  max-width: 100%;
+}
+.prose .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+}

@@ -1,0 +1,240 @@
+{
+  "schema": "unparalleled-brandkit/1",
+  "name": "Tundra",
+  "brief": "an elegant, developer welcoming notebook application",
+  "ledger": {
+    "path": "design-reasoning.md",
+    "pass": true,
+    "problems": [],
+    "steps": 9
+  },
+  "intent": {
+    "lightness": {
+      "value": 0.695,
+      "reads_as": "light"
+    },
+    "chroma": {
+      "value": 0.232,
+      "reads_as": "muted"
+    },
+    "temperature": {
+      "value": 0.567,
+      "reads_as": "neutral temperature"
+    },
+    "contrast": {
+      "value": 0.544,
+      "reads_as": "moderate"
+    },
+    "hue_spread": {
+      "value": 0.19,
+      "reads_as": "monochrome"
+    },
+    "energy": {
+      "value": 0.085,
+      "reads_as": "still"
+    },
+    "formality": {
+      "value": 0.967,
+      "reads_as": "very formal"
+    },
+    "density": {
+      "value": 0.309,
+      "reads_as": "airy"
+    },
+    "expressiveness": {
+      "value": 0.385,
+      "reads_as": "restrained"
+    },
+    "technicality": {
+      "value": 0.252,
+      "reads_as": "human"
+    },
+    "era": {
+      "value": 0.265,
+      "reads_as": "classic"
+    }
+  },
+  "color": {
+    "source": "Color Intelligence Layer (color/kit-light.json)",
+    "cliche_warnings": [
+      {
+        "category": "house",
+        "label": "model house palette (any category)",
+        "cliche_palette": [
+          "paper",
+          "ink",
+          "rust or ochre accent"
+        ],
+        "look_elsewhere": "a coloured ground (the page itself in a mid-tone or saturated hue), true white with full-colour blocks, a two-ink print scheme, a dark ground lit by the product's colour, or a hue family no other site in the category uses",
+        "rule": "Whatever the category, models default to paper + ink + one rust or ochre accent. Choose a different palette structure (creative-direction.md, palette structures), not just a different accent."
+      },
+      {
+        "category": "ai",
+        "label": "AI / developer tools / SaaS",
+        "cliche_palette": [
+          "violet",
+          "electric blue",
+          "slate",
+          "cyan glow"
+        ],
+        "look_elsewhere": "terminal phosphor, schematic print, the data's own categorical palette, the customers' world",
+        "rule": "The category is not the palette: source the dominant hue from a product fact, or record why the cliché is deliberate."
+      }
+    ],
+    "theme": "light",
+    "roles": {
+      "ground": "#E7EEF5",
+      "lit": "#FEFDFA",
+      "hover": "#DBE4ED",
+      "line": "#CBD5DF",
+      "edge": "#727F8E",
+      "ink": "#161E2D",
+      "soft": "#46505F",
+      "faint": "#596370",
+      "select": "#BCD7F0",
+      "error": "#B01E25",
+      "stale": "#89540D",
+      "fresh": "#206C47",
+      "running": "#1961AA",
+      "idle": "#596370",
+      "unverified": "#804293",
+      "error_light": "#C71F2A",
+      "stale_light": "#B9770E",
+      "fresh_light": "#208758",
+      "running_light": "#1A71C4",
+      "idle_light": "#77818F",
+      "unverified_light": "#9A50B0",
+      "keyword": "#5D408A",
+      "string": "#436230",
+      "number": "#8F414E",
+      "function": "#2B4E7A"
+    },
+    "certificate_status": "verified_declared_usages",
+    "level": "AA",
+    "guidance": {
+      "canvas_lightness_oklch": 0.965,
+      "accent_chroma_oklch": 0.091,
+      "neutral_tint_chroma_oklch": 0.008,
+      "chromatic_roles": "1 accent",
+      "contrast_intent": "moderate",
+      "rules": [
+        "canvas lightness: dark 0.13–0.21 or light 0.93–0.98 OKLCH by lightness axis",
+        "accent chroma: 0.04 + 0.22 × chroma axis",
+        "every text pair measured; no pair below 4.5:1"
+      ]
+    }
+  },
+  "typography": {
+    "families": {
+      "display": "Ysabeau Office Variable",
+      "body": "Ysabeau Office Variable",
+      "mono": null
+    },
+    "ratio": 1.17,
+    "base_px": 16,
+    "steps_px": {
+      "0": 16,
+      "1": 18.72,
+      "2": 21.9,
+      "3": 25.63,
+      "4": 29.98,
+      "5": 35.08,
+      "-2": 11.69,
+      "-1": 13.68
+    },
+    "display_size": "clamp(27px, 3.39vw + 1rem, 49px)",
+    "line_height": {
+      "body": 1.5,
+      "display": 1.035
+    },
+    "display_tracking_em": -0.018,
+    "measure_ch": "60–75"
+  },
+  "spacing": {
+    "base_px": 4,
+    "scale_px": [
+      4,
+      8,
+      12,
+      16,
+      24,
+      32,
+      48,
+      64
+    ],
+    "section_gap_px": 48
+  },
+  "negative_space": {
+    "first_view_ink_coverage": [
+      0.177,
+      0.379
+    ],
+    "focal_points_first_view": "1",
+    "rules": [
+      "ink coverage band from density; measured by the audit on the first-view screenshot",
+      "one focal point per view on public pages"
+    ]
+  },
+  "motion": {
+    "profile": "still",
+    "duration_ms": 200,
+    "easing": "composed / cubic-bezier(0.2, 0.7, 0.2, 1)",
+    "stagger_s": 0.113,
+    "reveal_distance_px": 9,
+    "smooth_scroll": false,
+    "page_transitions": false,
+    "reduced_motion": "required: native scroll, no parallax/scrub/pin, instant reveals"
+  },
+  "audit_expect": {
+    "type_ratio": 1.17,
+    "type_base_px": 16,
+    "spacing_base_px": 4,
+    "colors": [
+      "#E7EEF5",
+      "#FEFDFA",
+      "#DBE4ED",
+      "#CBD5DF",
+      "#727F8E",
+      "#161E2D",
+      "#46505F",
+      "#596370",
+      "#BCD7F0",
+      "#B01E25",
+      "#89540D",
+      "#206C47",
+      "#1961AA",
+      "#596370",
+      "#804293",
+      "#C71F2A",
+      "#B9770E",
+      "#208758",
+      "#1A71C4",
+      "#77818F",
+      "#9A50B0",
+      "#5D408A",
+      "#436230",
+      "#8F414E",
+      "#2B4E7A"
+    ],
+    "ink_coverage": [
+      0.177,
+      0.379
+    ],
+    "level": "AA"
+  },
+  "provenance": {
+    "intent_model": "intent-1",
+    "overrides": [
+      "typography.ratio=1.17",
+      "typography.base_px=16",
+      "typography.body_line_height=1.5",
+      "spacing.base_px=4",
+      "spacing.section_gap_px=48",
+      "motion.base_duration_ms=200",
+      "motion.easing=composed / cubic-bezier(0.2, 0.7, 0.2, 1)",
+      "motion.smooth_scroll=false",
+      "motion.page_transitions=false"
+    ],
+    "generated_by": "unparalleled brandkit"
+  }
+}

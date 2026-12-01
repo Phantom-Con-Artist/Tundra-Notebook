@@ -1,0 +1,209 @@
+{
+ "note": "Chosen from product facts (see ../design.md section 2), then certified. The engine-generated palettes in generate-*.json are comparisons only.",
+ "themes": {
+  "light": {
+   "ground": {
+    "oklch": "oklch(0.946 0.0125 247)",
+    "hex": "#E7EEF5"
+   },
+   "lit": {
+    "oklch": "oklch(0.993 0.0035 85)",
+    "hex": "#FEFDFA"
+   },
+   "hover": {
+    "oklch": "oklch(0.914 0.0155 248)",
+    "hex": "#DBE4ED"
+   },
+   "line": {
+    "oklch": "oklch(0.868 0.0175 250)",
+    "hex": "#CBD5DF"
+   },
+   "edge": {
+    "oklch": "oklch(0.59 0.028 252)",
+    "hex": "#727F8E"
+   },
+   "ink": {
+    "oklch": "oklch(0.235 0.032 264)",
+    "hex": "#161E2D"
+   },
+   "soft": {
+    "oklch": "oklch(0.43 0.028 258)",
+    "hex": "#46505F"
+   },
+   "faint": {
+    "oklch": "oklch(0.495 0.024 256)",
+    "hex": "#596370"
+   },
+   "select": {
+    "oklch": "oklch(0.868 0.045 245)",
+    "hex": "#BCD7F0"
+   },
+   "error": {
+    "oklch": "oklch(0.49 0.18 25)",
+    "hex": "#B01E25"
+   },
+   "stale": {
+    "oklch": "oklch(0.495 0.105 66)",
+    "hex": "#89540D"
+   },
+   "fresh": {
+    "oklch": "oklch(0.475 0.095 158)",
+    "hex": "#206C47"
+   },
+   "running": {
+    "oklch": "oklch(0.49 0.135 253)",
+    "hex": "#1961AA"
+   },
+   "idle": {
+    "oklch": "oklch(0.495 0.024 256)",
+    "hex": "#596370"
+   },
+   "unverified": {
+    "oklch": "oklch(0.49 0.14 318)",
+    "hex": "#804293"
+   },
+   "error_light": {
+    "oklch": "oklch(0.535 0.2 25)",
+    "hex": "#C71F2A"
+   },
+   "stale_light": {
+    "oklch": "oklch(0.625 0.132 70)",
+    "hex": "#B9770E"
+   },
+   "fresh_light": {
+    "oklch": "oklch(0.555 0.118 158)",
+    "hex": "#208758"
+   },
+   "running_light": {
+    "oklch": "oklch(0.545 0.15 252)",
+    "hex": "#1A71C4"
+   },
+   "idle_light": {
+    "oklch": "oklch(0.6 0.024 256)",
+    "hex": "#77818F"
+   },
+   "unverified_light": {
+    "oklch": "oklch(0.56 0.16 318)",
+    "hex": "#9A50B0"
+   },
+   "keyword": {
+    "oklch": "oklch(0.44 0.12 300)",
+    "hex": "#5D408A"
+   },
+   "string": {
+    "oklch": "oklch(0.46 0.085 135)",
+    "hex": "#436230"
+   },
+   "number": {
+    "oklch": "oklch(0.48 0.105 12)",
+    "hex": "#8F414E"
+   },
+   "function": {
+    "oklch": "oklch(0.42 0.085 255)",
+    "hex": "#2B4E7A"
+   }
+  },
+  "dark": {
+   "ground": {
+    "oklch": "oklch(0.188 0.0155 264)",
+    "hex": "#10131A"
+   },
+   "lit": {
+    "oklch": "oklch(0.246 0.0055 72)",
+    "hex": "#22201E"
+   },
+   "hover": {
+    "oklch": "oklch(0.238 0.016 262)",
+    "hex": "#1B1F27"
+   },
+   "line": {
+    "oklch": "oklch(0.318 0.015 262)",
+    "hex": "#2E323A"
+   },
+   "edge": {
+    "oklch": "oklch(0.545 0.02 258)",
+    "hex": "#69717C"
+   },
+   "ink": {
+    "oklch": "oklch(0.935 0.008 85)",
+    "hex": "#ECE9E4"
+   },
+   "soft": {
+    "oklch": "oklch(0.785 0.01 80)",
+    "hex": "#BCB8B2"
+   },
+   "faint": {
+    "oklch": "oklch(0.675 0.012 80)",
+    "hex": "#9B968F"
+   },
+   "select": {
+    "oklch": "oklch(0.36 0.045 248)",
+    "hex": "#2A3F54"
+   },
+   "error": {
+    "oklch": "oklch(0.735 0.15 25)",
+    "hex": "#F98078"
+   },
+   "stale": {
+    "oklch": "oklch(0.845 0.12 82)",
+    "hex": "#F3C46B"
+   },
+   "fresh": {
+    "oklch": "oklch(0.81 0.115 158)",
+    "hex": "#7CD8A4"
+   },
+   "running": {
+    "oklch": "oklch(0.77 0.105 248)",
+    "hex": "#7DBAF4"
+   },
+   "idle": {
+    "oklch": "oklch(0.7 0.014 255)",
+    "hex": "#999FA7"
+   },
+   "unverified": {
+    "oklch": "oklch(0.78 0.11 318)",
+    "hex": "#D5A1E5"
+   },
+   "error_light": {
+    "oklch": "oklch(0.68 0.19 25)",
+    "hex": "#F75D59"
+   },
+   "stale_light": {
+    "oklch": "oklch(0.82 0.145 78)",
+    "hex": "#F7B746"
+   },
+   "fresh_light": {
+    "oklch": "oklch(0.775 0.14 158)",
+    "hex": "#5AD093"
+   },
+   "running_light": {
+    "oklch": "oklch(0.7 0.145 250)",
+    "hex": "#4FA3F4"
+   },
+   "idle_light": {
+    "oklch": "oklch(0.58 0.015 255)",
+    "hex": "#747B83"
+   },
+   "unverified_light": {
+    "oklch": "oklch(0.72 0.15 318)",
+    "hex": "#CB84E1"
+   },
+   "keyword": {
+    "oklch": "oklch(0.8 0.085 305)",
+    "hex": "#CAB0EA"
+   },
+   "string": {
+    "oklch": "oklch(0.83 0.075 135)",
+    "hex": "#B3D3A2"
+   },
+   "number": {
+    "oklch": "oklch(0.8 0.085 20)",
+    "hex": "#F0A8A7"
+   },
+   "function": {
+    "oklch": "oklch(0.82 0.06 245)",
+    "hex": "#A4C9E9"
+   }
+  }
+ }
+}

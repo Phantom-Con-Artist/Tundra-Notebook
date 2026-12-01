@@ -1,0 +1,20 @@
+#!/usr/bin/env node
+// Stand-in agent: real stream-json output, real MCP calls over the proxy Tundra configured
+const fs=require('fs'),{spawn}=require('child_process'),a=process.argv
+if(a.includes('--version')){console.log('9.9.9 (stub)');process.exit()}
+const cfg=JSON.parse(fs.readFileSync(a[a.indexOf('--mcp-config')+1])).mcpServers['tundra-notebook']
+const prompt=a[a.length-1]; const p=spawn(cfg.command,cfg.args,{stdio:['pipe','pipe','inherit']}); let b='',n=0; const wait=new Map()
+p.stdout.on('data',d=>{b+=d;const l=b.split('\n');b=l.pop();for(const x of l){try{const m=JSON.parse(x);wait.get(m.id)?.(m)}catch{}}})
+const rpc=(method,params)=>new Promise(r=>{const id=++n;wait.set(id,r);p.stdin.write(JSON.stringify({jsonrpc:'2.0',id,method,params})+'\n')})
+const out=o=>console.log(JSON.stringify(o)); const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+let k=0; const call=async(name,args={})=>{const id='t'+(++k);out({type:'assistant',message:{content:[{type:'tool_use',id,name:'mcp__tundra-notebook__'+name,input:args}]}});const m=await rpc('tools/call',{name,arguments:args});const r=m.result??{isError:true,content:[{type:'text',text:JSON.stringify(m.error)}]};out({type:'user',message:{content:[{type:'tool_result',tool_use_id:id,is_error:!!r.isError,content:r.content}]}});return r}
+const say=async t=>{for(const w of t.split(' ')){out({type:'stream_event',event:{delta:{type:'text_delta',text:w+' '}}});await sleep(20)}}
+;(async()=>{ out({type:'system',subtype:'init',model:'stub-1',session_id:'s'}); const i=await rpc('initialize',{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'stub',version:'1'}})
+ fs.writeFileSync(process.env.HOME+'/stub-log.json',JSON.stringify({prompt,instructions:i.result?.instructions,tools:(await rpc('tools/list',{})).result?.tools?.map(t=>t.name)}))
+ out({type:'stream_event',event:{type:'content_block_start',content_block:{type:'thinking'}}}); await sleep(300)
+ const nb=(await call('tundra_read_notebook')).content[0].text
+ if(prompt.includes('HANG')) return setInterval(()=>{},1e3)
+ if(prompt.includes('This is the start')) await say(nb.includes('EMPTY')?'The notebook is empty. What do you want to make?':'It computes **latency percentiles** per service. Nothing has run in this kernel yet. Tell me what to do.')
+ else if(prompt.includes('read only please')) { await call('tundra_edit_cell',{index:1,source:'x'}); await say('I can only read.') }
+ else { await call('tundra_read_cell',{index:2}); await sleep(900); await call('tundra_edit_cell',{index:2,source:"import time\nfor i in range(6):\n    print('step', i, flush=True)\n    time.sleep(0.35)"}); await sleep(700); await call('tundra_run_cell',{index:2}); await call('tundra_insert_cell',{cellType:'code',source:"done = 1\ndone"}); await sleep(600); await say('I edited cell 3 and ran it; it prints step 0 to step 5. I added cell 8 and did not run it.') }
+ out({type:'result',result:'done',usage:{input_tokens:1200,output_tokens:80,cache_read_input_tokens:9000},num_turns:1,total_cost_usd:0.012}); p.kill(); process.exit(0) })()

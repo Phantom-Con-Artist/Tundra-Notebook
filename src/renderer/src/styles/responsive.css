@@ -1,0 +1,206 @@
+/* -------------------------------------------------------------- Responsive */
+
+@media (max-width: 1180px) {
+  .preview {
+    display: none;
+  }
+  .resume {
+    display: flex;
+  }
+}
+@media (max-width: 1080px) {
+  .menubar {
+    display: none;
+  }
+  .menu-compact {
+    display: inline-flex;
+  }
+  .kernel-env {
+    display: none;
+  }
+  .row-main {
+    grid-template-columns: 34px minmax(0, 1fr) auto 6.5rem;
+  }
+}
+@media (max-width: 760px) {
+  :root {
+    --margin: 3.5rem;
+    --gutter: 1rem;
+  }
+  .goto kbd,
+  .hints,
+  .map,
+  .status-facts {
+    display: none;
+  }
+  .bar {
+    flex-wrap: wrap;
+    gap: 0 var(--s3);
+  }
+  .tabs {
+    flex-basis: 100%;
+    min-height: 44px;
+  }
+  .actions {
+    flex: 1 1 100%;
+    min-width: 0;
+    padding-block: var(--s1);
+    flex-wrap: wrap;
+  }
+  .dock {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    width: auto;
+    background: var(--ground);
+    border: 0;
+  }
+  .vault {
+    display: block;
+    overflow-y: auto;
+  }
+  .places,
+  .shelf {
+    padding: var(--s5) var(--s4);
+    overflow: visible;
+  }
+  /* The list is what people come for, so the places above it stay short */
+  .places {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s1) var(--s3);
+    padding-bottom: 0;
+  }
+  .places-path,
+  .resume {
+    display: none;
+  }
+  .places ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--s1);
+    flex: 1 1 100%;
+    order: 1;
+  }
+  .place {
+    width: auto;
+    white-space: nowrap;
+    margin-left: 0;
+    padding-left: 10px !important;
+  }
+  .places-acts {
+    margin: 0 0 0 auto;
+  }
+  .places li:first-child .place {
+    margin-left: -10px;
+  }
+  .status-agents,
+  .status-system {
+    margin-left: auto;
+  }
+  .resume {
+    flex-wrap: wrap;
+    gap: var(--s4);
+  }
+  .resume .nb-ring {
+    font-size: 72px;
+  }
+  .find {
+    flex-wrap: wrap;
+  }
+  .row-main {
+    grid-template-columns: 34px minmax(0, 1fr);
+    row-gap: 2px;
+    padding-block: var(--s2);
+  }
+  .row-say {
+    grid-column: 2;
+  }
+  .row-time {
+    display: none;
+  }
+  .cell-more {
+    right: 0;
+  }
+  .margin-col .word {
+    font-size: var(--t-num);
+    white-space: normal;
+    text-align: center;
+  }
+}
+@media (max-width: 460px) {
+  .title {
+    gap: var(--s1);
+    padding-left: var(--s1);
+  }
+  .title > :is(.menu-trigger, .kernel, .goto) {
+    padding-inline: var(--s2);
+  }
+  .goto {
+    flex: none;
+    margin-inline: auto;
+  }
+  .goto-long {
+    display: none;
+  }
+  .goto-short {
+    display: inline;
+  }
+  .kernel span {
+    display: none;
+  }
+  .status-mode {
+    display: none;
+  }
+  .window-controls button {
+    width: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+  .ring[data-state="running"] circle {
+    animation: none;
+    transform: rotate(-60deg);
+  }
+}
+:root[data-motion="reduce"] :is(*, *::before, *::after) {
+  transition: none !important;
+}
+:root[data-motion="reduce"] .ring[data-state="running"] circle {
+  animation: none;
+  transform: rotate(-60deg);
+}
+@media (forced-colors: active) {
+  .mark {
+    color: CanvasText;
+  }
+  .ring-act {
+    fill: CanvasText;
+  }
+  .ring circle,
+  .nb-ring circle {
+    stroke: CanvasText;
+  }
+  .panel,
+  .menu,
+  .palette,
+  .dialog,
+  .input,
+  .goto,
+  .button.framed {
+    border: 1px solid CanvasText;
+  }
+  .button.primary,
+  .tab[data-active]::after,
+  .cell[data-selected]::before {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}

@@ -1,0 +1,37 @@
+{
+ "roles": {
+  "ground": "#E7EEF5",
+  "lit": "#FEFDFA",
+  "hover": "#DBE4ED",
+  "line": "#CBD5DF",
+  "edge": "#727F8E",
+  "ink": "#161E2D",
+  "soft": "#46505F",
+  "faint": "#596370",
+  "select": "#BCD7F0",
+  "error": "#B01E25",
+  "stale": "#89540D",
+  "fresh": "#206C47",
+  "running": "#1961AA",
+  "idle": "#596370",
+  "unverified": "#804293",
+  "error_light": "#C71F2A",
+  "stale_light": "#B9770E",
+  "fresh_light": "#208758",
+  "running_light": "#1A71C4",
+  "idle_light": "#77818F",
+  "unverified_light": "#9A50B0",
+  "keyword": "#5D408A",
+  "string": "#436230",
+  "number": "#8F414E",
+  "function": "#2B4E7A"
+ },
+ "certificate": {
+  "status": "verified_declared_usages",
+  "evidence": [
+   "color/analyze-light.json",
+   "color/analyze-dark.json",
+   "color/pairs.json"
+  ]
+ }
+}

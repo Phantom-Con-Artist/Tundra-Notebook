@@ -1,0 +1,153 @@
+/* ------------------------------------------------ What this notebook's processes use
+   One measure to a plot, so one ink: color stays with state. */
+
+.plot-line {
+  fill: none;
+  stroke: var(--soft);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.plot-area {
+  fill: color-mix(in oklch, var(--soft) 16%, transparent);
+}
+.plot-grid {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.plot-cross {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.status .meters {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+  font-variant-numeric: tabular-nums;
+}
+.meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.meter-value {
+  min-width: 3.4em;
+  color: var(--ink);
+}
+.chart + .chart {
+  margin-top: var(--s5);
+}
+.chart header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  margin-bottom: var(--s1);
+}
+.chart h3 {
+  font-size: var(--t-ui);
+  font-weight: 680;
+}
+.chart-now {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+.chart svg {
+  display: block;
+  width: 100%;
+  height: 84px;
+}
+.chart .plot-line {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.chart footer {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin-top: var(--s1);
+  font-size: var(--t-meta);
+  color: var(--soft);
+}
+@media (max-width: 1280px) {
+  .meter > svg {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .status .meters {
+    display: none;
+  }
+}
+
+/* ------------------------------------------- A running cell that needs attention */
+
+.ran-for {
+  font: 400 var(--t-num)/1.2 var(--code);
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.cell[data-health="warn"] .frame::before {
+  box-shadow:
+    0 0 0 1.5px var(--stale-light),
+    0 0 20px 2px color-mix(in oklch, var(--stale-light) 46%, transparent);
+}
+.cell[data-health="critical"] .frame::before {
+  box-shadow:
+    0 0 0 2.5px var(--error-light),
+    0 0 22px 4px color-mix(in oklch, var(--error-light) 55%, transparent);
+  animation: urgent 1.6s var(--ease) infinite alternate;
+}
+.cell[data-health="warn"] .ring-button,
+.cell[data-health="warn"] .ring[data-state="running"] {
+  --light: var(--stale-light);
+}
+.cell[data-health="critical"] .ring-button,
+.cell[data-health="critical"] .ring[data-state="running"] {
+  --light: var(--error-light);
+}
+@keyframes urgent {
+  to {
+    opacity: 0.55;
+  }
+}
+.run-warning {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s4);
+  margin: var(--s2) var(--s4) 0 21px;
+  padding: var(--s2) var(--s3);
+  border-left: 3px solid var(--stale-light);
+  border-radius: 0 var(--r-control) var(--r-control) 0;
+  background: color-mix(in oklch, var(--stale-light) 12%, transparent);
+}
+.run-warning[data-level="critical"] {
+  border-color: var(--error-light);
+  background: color-mix(in oklch, var(--error-light) 12%, transparent);
+}
+.run-warning > span:first-child {
+  flex: 1 1 32ch;
+}
+.run-warning-acts {
+  display: flex;
+  gap: var(--s4);
+}
+.meter[data-level="warn"] .meter-value {
+  color: var(--stale);
+  font-weight: 700;
+}
+.meter[data-level="critical"] .meter-value {
+  color: var(--error);
+  font-weight: 700;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cell[data-health="critical"] .frame::before {
+    animation: none;
+  }
+}

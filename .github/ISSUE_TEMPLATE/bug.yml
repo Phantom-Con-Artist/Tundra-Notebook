@@ -1,0 +1,27 @@
+name: Something is wrong
+description: Tundra does not do what it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please remove private data first, and never paste the address of a running server. It works like a password.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      placeholder: "1. Open ..."
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: "Fedora 44, commit b0896e7"
+    validations:
+      required: true

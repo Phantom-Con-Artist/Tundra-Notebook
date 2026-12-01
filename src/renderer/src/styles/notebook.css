@@ -1,0 +1,418 @@
+/* -------------------------------------------------------------------- Page */
+
+.page {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden auto;
+  scroll-padding-block: var(--s6);
+}
+.sheet {
+  padding: var(--s5) var(--gutter) 38vh 0;
+}
+.cell {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--margin) minmax(0, 1fr);
+  outline: none;
+}
+/* Where Jupyter keeps its bar for the selected cell */
+.cell::before {
+  content: "";
+  position: absolute;
+  inset: 2px auto 2px 0;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+}
+.cell[data-selected]::before {
+  background: var(--ink);
+}
+.cell:focus-visible {
+  outline: none;
+}
+.cell:focus-visible::before {
+  width: 5px;
+}
+.margin-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding-top: 5px;
+  user-select: none;
+}
+.ring-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-round);
+}
+.ring-button .ring {
+  position: absolute;
+  inset: 1px;
+  width: 32px;
+  height: 32px;
+}
+/* The halo: sharp inside, soft outside */
+.ring-button::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: var(--r-round);
+  box-shadow: 0 0 10px 2px color-mix(in oklch, var(--light, transparent) 42%, transparent);
+  opacity: 0;
+  transition: opacity var(--m-close) var(--ease);
+}
+:is([data-state="fresh"], [data-state="stale"], [data-state="error"], [data-state="running"]) > .ring-button::before {
+  opacity: 1;
+}
+[data-state="fresh"] > .ring-button {
+  --light: var(--fresh-light);
+}
+[data-state="stale"] > .ring-button {
+  --light: var(--stale-light);
+}
+[data-state="error"] > .ring-button {
+  --light: var(--error-light);
+}
+[data-state="running"] > .ring-button {
+  --light: var(--running-light);
+}
+.ring-num {
+  position: relative;
+  font: 500 var(--t-num)/1 var(--code);
+  letter-spacing: -0.02em;
+}
+.ring-act {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  fill: var(--ink);
+  opacity: 0;
+}
+.ring-button:hover .ring-num,
+.ring-button:focus-visible .ring-num {
+  opacity: 0;
+}
+.ring-button:hover .ring-act,
+.ring-button:focus-visible .ring-act,
+[data-state="not_run"] > .ring-button .ring-act.quiet {
+  opacity: 1;
+}
+[data-state="not_run"] > .ring-button:not(:hover, :focus-visible) .ring-act {
+  fill: var(--idle-light);
+}
+
+.body {
+  min-width: 0;
+}
+.frame {
+  position: relative;
+}
+/* Light sits behind every panel and every text, so it never falls on a neighbor */
+.frame::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: var(--r-surface);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--m-close) var(--ease);
+}
+.panel {
+  position: relative;
+  z-index: 1;
+  border-radius: var(--r-surface);
+  background: var(--lit);
+  container-type: inline-size;
+}
+.margin-col,
+.prose,
+.outputs,
+.foot {
+  position: relative;
+  z-index: 1;
+}
+@container (max-width: 720px) {
+  .note code {
+    display: none;
+  }
+}
+.cell[data-state="fresh"] .frame::before {
+  opacity: 1;
+  box-shadow: 0 0 18px 0 color-mix(in oklch, var(--fresh-light) 22%, transparent);
+}
+.cell[data-state="stale"] .frame::before {
+  opacity: 1;
+  box-shadow:
+    0 0 0 1.5px var(--stale-light),
+    0 0 20px 2px color-mix(in oklch, var(--stale-light) 46%, transparent);
+}
+.cell[data-state="error"] .frame::before {
+  opacity: 1;
+  box-shadow:
+    0 0 0 1.5px var(--error-light),
+    0 0 20px 2px color-mix(in oklch, var(--error-light) 40%, transparent);
+}
+.cell[data-state="running"] .frame::before {
+  opacity: 1;
+  box-shadow:
+    0 0 0 1.5px var(--running-light),
+    0 0 20px 2px color-mix(in oklch, var(--running-light) 40%, transparent);
+}
+/* Inside edge: you. Outside light: the state. */
+.cell[data-editing] .panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.code {
+  padding: 10px var(--s4) 10px 10px;
+  font: 400 var(--t-meta)/1.6 var(--code);
+  overflow-x: auto;
+  white-space: pre;
+  tab-size: 4;
+}
+.code .line {
+  display: block;
+  min-height: 1.6em;
+  padding-left: 8px;
+  border-left: 3px solid transparent;
+}
+.line[data-mark="changed"],
+.line[data-mark="moved"] {
+  border-left-color: var(--stale-light);
+}
+.line[data-mark="new"] {
+  border-left-color: var(--running-light);
+}
+.line[data-mark="removed"] {
+  border-left-color: var(--error-light);
+}
+.note {
+  margin-left: 3ch;
+  font: 500 var(--t-meta)/1.4 var(--words);
+  white-space: nowrap;
+  user-select: none;
+}
+.note .word {
+  color: var(--stale);
+}
+.note code {
+  margin: 0 1ch;
+  font: 400 var(--t-meta) var(--code);
+  color: var(--soft);
+}
+.kw {
+  color: var(--syn-keyword);
+}
+.str {
+  color: var(--syn-string);
+}
+.num {
+  color: var(--syn-number);
+}
+.fn {
+  color: var(--syn-function);
+}
+.com {
+  color: var(--faint);
+  font-style: italic;
+}
+
+.outputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--s2);
+  padding: var(--s2) var(--s4) var(--s1) 21px;
+}
+/* Ink strength is truth strength: output from before is softer until it is true again */
+.outputs[data-old] {
+  color: var(--soft);
+}
+.outputs[data-old] :is(img, iframe) {
+  opacity: 0.72;
+}
+.out {
+  font: 400 var(--t-meta)/1.55 var(--code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.old-note {
+  font-size: var(--t-meta);
+  color: var(--soft);
+}
+.table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.table :is(th, td) {
+  padding: 3px var(--s5) 3px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.table th {
+  font-weight: 680;
+}
+.table .n {
+  text-align: right;
+  padding: 3px 0 3px var(--s5);
+}
+.failure-head {
+  font-size: var(--t-ui);
+}
+.failure-head b {
+  color: var(--error);
+}
+.failure-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  font-size: var(--t-meta);
+}
+.trace {
+  padding-left: var(--s3);
+  border-left: 2px solid var(--error-light);
+}
+.foot {
+  padding: 2px 0 0 21px;
+  font-size: var(--t-meta);
+  color: var(--soft);
+}
+.cell-more {
+  position: absolute;
+  top: 4px;
+  right: calc(-1 * var(--gutter) + 8px);
+  opacity: 0;
+}
+.cell:is(:hover, :focus-within, [data-selected]) > .cell-more {
+  opacity: 1;
+}
+.between {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  height: 18px;
+  padding-left: var(--margin);
+}
+.between button {
+  position: relative;
+  z-index: 2;
+  min-height: 24px;
+  padding: 0 10px;
+  border-radius: var(--r-control);
+  background: var(--ground);
+  font-size: var(--t-meta);
+  color: var(--soft);
+  border-width: 1px;
+  opacity: 0;
+  transition: opacity var(--m-fast) var(--ease);
+}
+.between:is(:hover, :focus-within) button {
+  opacity: 1;
+}
+.between button:hover {
+  color: var(--ink);
+  border-color: var(--edge);
+}
+
+.prose {
+  max-width: 68ch;
+  padding: var(--s1) 0 0 21px;
+  font-size: var(--t-prose);
+  line-height: 1.5;
+}
+.prose :is(h1, h2, h3) {
+  font-weight: 650;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+.prose h1 {
+  font-size: var(--t-h1);
+  letter-spacing: -0.012em;
+}
+.prose h2 {
+  font-size: var(--t-h2);
+  letter-spacing: -0.012em;
+}
+.prose h3 {
+  font-size: var(--t-h3);
+}
+.prose > * + * {
+  margin-top: var(--s2);
+}
+/* A heading belongs to what follows it */
+.between + .cell .prose > :is(h1, h2, h3):first-child {
+  margin-top: var(--s4);
+}
+.prose > * + :is(h1, h2, h3) {
+  margin-top: var(--s5);
+}
+.prose code {
+  font: 400 0.84em var(--code);
+}
+.prose a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.map {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 26px;
+  padding: var(--s4) 0;
+  overflow: hidden;
+}
+.map button {
+  display: grid;
+  place-items: center;
+  flex: 0 1 24px;
+  min-height: 0;
+  width: 100%;
+}
+.map i {
+  width: 10px;
+  height: 3px;
+  max-height: 100%;
+  background: var(--line);
+}
+.map [data-state="fresh"] i {
+  background: var(--fresh-light);
+}
+.map [data-state="stale"] i {
+  background: var(--stale-light);
+  width: 14px;
+}
+.map [data-state="error"] i {
+  background: var(--error-light);
+  width: 14px;
+}
+.map [data-state="running"] i {
+  background: var(--running-light);
+  width: 14px;
+}
+.map [data-state="not_run"] i {
+  background: var(--idle-light);
+}
+.map [data-selected] i {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.sheet-none {
+  padding: var(--s6) var(--margin);
+}
+.between:first-child button {
+  top: -2px;
+}
+.map button {
+  padding: 0;
+}

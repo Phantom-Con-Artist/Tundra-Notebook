@@ -1,0 +1,327 @@
+{
+  "schema_version": "1.0-alpha",
+  "status": "verified_declared_usages",
+  "roles": {
+    "canvas": "#00394F",
+    "surface": "#00394F",
+    "body": "#D6F4FF",
+    "brand": "#D9F3FF",
+    "accent": "#53849D",
+    "on_brand": "#003340"
+  },
+  "certificate": {
+    "status": "verified_declared_usages",
+    "level": "AA",
+    "apca_guidance_requested": true,
+    "font_size_px": 16,
+    "font_weight": 400,
+    "audits": [
+      {
+        "foreground": "#D6F4FF",
+        "background": "#00394F",
+        "wcag_contrast_ratio": 10.743139840420662,
+        "apca_lc": -90.68,
+        "apca_polarity": "WoB",
+        "apca_font_guidance": {
+          "method": "apca_general_body_guidance",
+          "minimum_lc_for_options": 90,
+          "body_text_options": [
+            {
+              "font_size_px": 18,
+              "font_weight": 300
+            },
+            {
+              "font_size_px": 14,
+              "font_weight": 400
+            },
+            {
+              "font_size_px": 24,
+              "font_weight": 200
+            }
+          ],
+          "reference_typeface": "Helvetica/Arial",
+          "source": "https://github.com/Myndex/SAPC-APCA/blob/master/documentation/APCA_in_a_Nutshell.md",
+          "scope": "Body text only; other sizes, weights, and typefaces require the full font lookup and review."
+        },
+        "role": "body_on_canvas",
+        "kind": "text",
+        "font_size_px": 16,
+        "font_weight": 400,
+        "required_wcag_ratio": 4.5,
+        "passes_wcag": true,
+        "required_abs_apca_lc": 90,
+        "passes_apca_guidance": true,
+        "apca_scope": "Conservative body-text guidance; not WCAG conformance.",
+        "assumptions": [
+          "Opaque sRGB foreground and background.",
+          "Declared usage; no layout or rendering inspection."
+        ],
+        "passes_requested_policy": true
+      },
+      {
+        "foreground": "#D6F4FF",
+        "background": "#00394F",
+        "wcag_contrast_ratio": 10.743139840420662,
+        "apca_lc": -90.68,
+        "apca_polarity": "WoB",
+        "apca_font_guidance": {
+          "method": "apca_general_body_guidance",
+          "minimum_lc_for_options": 90,
+          "body_text_options": [
+            {
+              "font_size_px": 18,
+              "font_weight": 300
+            },
+            {
+              "font_size_px": 14,
+              "font_weight": 400
+            },
+            {
+              "font_size_px": 24,
+              "font_weight": 200
+            }
+          ],
+          "reference_typeface": "Helvetica/Arial",
+          "source": "https://github.com/Myndex/SAPC-APCA/blob/master/documentation/APCA_in_a_Nutshell.md",
+          "scope": "Body text only; other sizes, weights, and typefaces require the full font lookup and review."
+        },
+        "role": "body_on_surface",
+        "kind": "text",
+        "font_size_px": 16,
+        "font_weight": 400,
+        "required_wcag_ratio": 4.5,
+        "passes_wcag": true,
+        "required_abs_apca_lc": 90,
+        "passes_apca_guidance": true,
+        "apca_scope": "Conservative body-text guidance; not WCAG conformance.",
+        "assumptions": [
+          "Opaque sRGB foreground and background.",
+          "Declared usage; no layout or rendering inspection."
+        ],
+        "passes_requested_policy": true
+      },
+      {
+        "foreground": "#D9F3FF",
+        "background": "#00394F",
+        "wcag_contrast_ratio": 10.72610829394354,
+        "apca_lc": -90.56,
+        "apca_polarity": "WoB",
+        "apca_font_guidance": {
+          "method": "apca_general_body_guidance",
+          "minimum_lc_for_options": 90,
+          "body_text_options": [
+            {
+              "font_size_px": 18,
+              "font_weight": 300
+            },
+            {
+              "font_size_px": 14,
+              "font_weight": 400
+            },
+            {
+              "font_size_px": 24,
+              "font_weight": 200
+            }
+          ],
+          "reference_typeface": "Helvetica/Arial",
+          "source": "https://github.com/Myndex/SAPC-APCA/blob/master/documentation/APCA_in_a_Nutshell.md",
+          "scope": "Body text only; other sizes, weights, and typefaces require the full font lookup and review."
+        },
+        "role": "brand_on_canvas",
+        "kind": "non_text",
+        "font_size_px": null,
+        "font_weight": null,
+        "required_wcag_ratio": 3.0,
+        "passes_wcag": true,
+        "required_abs_apca_lc": null,
+        "passes_apca_guidance": null,
+        "apca_scope": "Not evaluated for non-text.",
+        "assumptions": [
+          "Opaque sRGB foreground and background.",
+          "Declared usage; no layout or rendering inspection."
+        ],
+        "passes_requested_policy": true
+      },
+      {
+        "foreground": "#53849D",
+        "background": "#00394F",
+        "wcag_contrast_ratio": 3.0357500271982607,
+        "apca_lc": -27.15,
+        "apca_polarity": "WoB",
+        "apca_font_guidance": {
+          "method": "apca_general_body_guidance",
+          "minimum_lc_for_options": null,
+          "body_text_options": [],
+          "reference_typeface": "Helvetica/Arial",
+          "source": "https://github.com/Myndex/SAPC-APCA/blob/master/documentation/APCA_in_a_Nutshell.md",
+          "scope": "Body text only; other sizes, weights, and typefaces require the full font lookup and review."
+        },
+        "role": "accent_on_canvas",
+        "kind": "non_text",
+        "font_size_px": null,
+        "font_weight": null,
+        "required_wcag_ratio": 3.0,
+        "passes_wcag": true,
+        "required_abs_apca_lc": null,
+        "passes_apca_guidance": null,
+        "apca_scope": "Not evaluated for non-text.",
+        "assumptions": [
+          "Opaque sRGB foreground and background.",
+          "Declared usage; no layout or rendering inspection."
+        ],
+        "passes_requested_policy": true
+      },
+      {
+        "foreground": "#003340",
+        "background": "#D9F3FF",
+        "wcag_contrast_ratio": 11.769841724617274,
+        "apca_lc": 90.05,
+        "apca_polarity": "BoW",
+        "apca_font_guidance": {
+          "method": "apca_general_body_guidance",
+          "minimum_lc_for_options": 90,
+          "body_text_options": [
+            {
+              "font_size_px": 18,
+              "font_weight": 300
+            },
+            {
+              "font_size_px": 14,
+              "font_weight": 400
+            },
+            {
+              "font_size_px": 24,
+              "font_weight": 200
+            }
+          ],
+          "reference_typeface": "Helvetica/Arial",
+          "source": "https://github.com/Myndex/SAPC-APCA/blob/master/documentation/APCA_in_a_Nutshell.md",
+          "scope": "Body text only; other sizes, weights, and typefaces require the full font lookup and review."
+        },
+        "role": "button_label",
+        "kind": "text",
+        "font_size_px": 16,
+        "font_weight": 400,
+        "required_wcag_ratio": 4.5,
+        "passes_wcag": true,
+        "required_abs_apca_lc": 90,
+        "passes_apca_guidance": true,
+        "apca_scope": "Conservative body-text guidance; not WCAG conformance.",
+        "assumptions": [
+          "Opaque sRGB foreground and background.",
+          "Declared usage; no layout or rendering inspection."
+        ],
+        "passes_requested_policy": true
+      }
+    ],
+    "scope": "Five declared opaque sRGB role pairs only; not full WCAG conformance.",
+    "limitations": [
+      "APCA is additional experimental guidance, not a WCAG 2.2 requirement.",
+      "Transparency, images, gradients, hover states and color-only meaning require separate checks."
+    ]
+  },
+  "changes": [
+    {
+      "role": "body",
+      "before": "#7BADBE",
+      "after": "#D6F4FF"
+    },
+    {
+      "role": "brand",
+      "before": "#235D74",
+      "after": "#D9F3FF"
+    },
+    {
+      "role": "accent",
+      "before": "#00394F",
+      "after": "#53849D"
+    },
+    {
+      "role": "on_brand",
+      "before": "#7BADBE",
+      "after": "#003340"
+    }
+  ],
+  "locked_roles": {},
+  "background_adjustments_allowed": true,
+  "unresolved": [],
+  "interpretation": {
+    "terms": {
+      "dark": 1,
+      "calm": 2,
+      "winter": 1,
+      "midnight": 1,
+      "cozy": 1
+    },
+    "excluded_terms": [],
+    "unknown_terms": [],
+    "mappings": [
+      {
+        "term": "dark",
+        "weight": 1,
+        "descriptor": "dark black blue",
+        "evidence": "project_authored_descriptor_proxy",
+        "missing_training_words": [],
+        "limitation": "Color associations are contextual and culturally variable."
+      },
+      {
+        "term": "calm",
+        "weight": 2,
+        "descriptor": "soft quiet blue green pale",
+        "evidence": "project_authored_descriptor_proxy",
+        "missing_training_words": [],
+        "limitation": "Color associations are contextual and culturally variable."
+      },
+      {
+        "term": "winter",
+        "weight": 1,
+        "descriptor": "white blue grey",
+        "evidence": "project_authored_descriptor_proxy",
+        "missing_training_words": [],
+        "limitation": "Color associations are contextual and culturally variable."
+      },
+      {
+        "term": "midnight",
+        "weight": 1,
+        "descriptor": "dark blue black purple",
+        "evidence": "project_authored_descriptor_proxy",
+        "missing_training_words": [],
+        "limitation": "Color associations are contextual and culturally variable."
+      },
+      {
+        "term": "cozy",
+        "weight": 1,
+        "descriptor": "warm brown orange cream",
+        "evidence": "project_authored_descriptor_proxy",
+        "missing_training_words": [],
+        "limitation": "Color associations are contextual and culturally variable."
+      }
+    ],
+    "brief_parser": "longest phrase with local negation; not a language model",
+    "human_validated": false
+  },
+  "raw_model_palette": [
+    "#00394F",
+    "#235D74",
+    "#447589",
+    "#648A9F",
+    "#7BADBE"
+  ],
+  "theme": "dark",
+  "semantic_match": {
+    "similarity": 0.6042679999991053,
+    "range": [
+      -1,
+      1
+    ],
+    "calibrated": false,
+    "method": "cosine(linear inverse palette embedding, weighted descriptor SVD)",
+    "meaning": "Experimental relative affinity; not probability, beauty or human agreement."
+  },
+  "provenance": {
+    "model": "pat-ridge-1",
+    "vocabulary": "1.0-alpha",
+    "aesthetic_status": "provisional_project_authored_mapping"
+  },
+  "css": ":root {\n  --color-canvas: #00394F;\n  --color-surface: #00394F;\n  --color-body: #D6F4FF;\n  --color-brand: #D9F3FF;\n  --color-accent: #53849D;\n  --color-on-brand: #003340;\n}"
+}

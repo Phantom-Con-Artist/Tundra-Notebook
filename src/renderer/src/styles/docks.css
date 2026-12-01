@@ -1,0 +1,148 @@
+/* ------------------------------------------------------------------- Docks */
+
+.dock {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-height: 0;
+  width: 288px;
+}
+.dock-left {
+  border-right-width: 1px;
+}
+.dock-right {
+  width: clamp(340px, 36vw, 560px);
+  border-left-width: 1px;
+}
+.dock-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: 48px;
+  padding: 0 var(--s2) 0 var(--s4);
+}
+.dock-head h2 {
+  flex: 1;
+  font-size: var(--t-ui);
+  font-weight: 680;
+}
+.dock-body {
+  /* Hidden labels inside scroll with it, instead of making the window taller */
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--s4) var(--s5);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.vars {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.vars td {
+  padding: 5px 0;
+  vertical-align: baseline;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vars td:first-child {
+  width: 42%;
+  padding-right: var(--s2);
+  font: 500 var(--t-meta)/1.5 var(--code);
+}
+.vars td:last-child {
+  font-size: var(--t-meta);
+  color: var(--soft);
+}
+.dock[hidden] {
+  display: none;
+}
+.outline {
+  margin: 0 -10px;
+}
+.outline button {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: var(--r-control);
+}
+.outline button:hover {
+  background: var(--hover);
+}
+.var-preview {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 400 var(--t-meta)/1.4 var(--code);
+}
+.pkg-form {
+  display: flex;
+  gap: var(--s2);
+  margin-bottom: var(--s3);
+}
+.pkgs li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 32px;
+}
+.pkgs li > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pkg-version {
+  font: 400 var(--t-meta) var(--code);
+  color: var(--soft);
+}
+.pkgs .icon {
+  opacity: 0;
+}
+.pkgs li:is(:hover, :focus-within) .icon {
+  opacity: 1;
+}
+.dock-body .trace {
+  max-height: 220px;
+  margin-bottom: var(--s3);
+  overflow-y: auto;
+}
+.agents-note {
+  padding: 0 var(--s4) var(--s3);
+  max-width: 52ch;
+}
+.agent-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  padding: 0 var(--s4) var(--s3);
+}
+.agent-icon {
+  width: 16px;
+  height: 16px;
+}
+.agents-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-height: 32px;
+  padding: 0 var(--s4);
+  font-size: var(--t-meta);
+  color: var(--soft);
+}
+.terminal .xterm-viewport {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.terminal {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: var(--s2) 0 var(--s2) var(--s3);
+  background: var(--lit);
+}

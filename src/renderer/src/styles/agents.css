@@ -1,0 +1,315 @@
+/* ------------------------------------------------------------------ Agent chat */
+
+.agent-mark {
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  vertical-align: -2px;
+  background: currentColor;
+}
+.head-toggle {
+  min-height: 28px;
+  padding: 0 var(--s2);
+  border-radius: var(--r-control);
+  color: var(--soft);
+}
+.head-toggle:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.head-toggle[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 680;
+}
+.agent-terminal {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.chat {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.chat-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--s4) var(--s4);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.chat-start {
+  max-width: 52ch;
+}
+.chat-agents {
+  display: grid;
+  margin: var(--s3) -10px 0;
+}
+.chat-agent {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: var(--r-control);
+}
+.chat-agent:hover:not(:disabled) {
+  background: var(--hover);
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.turn + .turn {
+  margin-top: var(--s5);
+}
+.turn-ask {
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-surface);
+  background: var(--lit);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.turn-meta {
+  margin-top: var(--s2);
+  font-variant-numeric: tabular-nums;
+}
+.chat-prose {
+  max-width: none;
+  padding: var(--s2) 0 var(--s1);
+  font-size: var(--t-ui);
+  overflow-wrap: anywhere;
+}
+.chat-prose :is(h1, h2, h3) {
+  font-size: var(--t-ui);
+  font-weight: 700;
+}
+.agent-work {
+  margin-top: var(--s2);
+}
+.work-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  color: var(--soft);
+}
+.work-title:hover {
+  color: var(--ink);
+}
+.work-title[aria-expanded="true"] .chev {
+  rotate: 180deg;
+}
+.work-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--s2);
+  min-height: 28px;
+  font-size: var(--t-meta);
+}
+.work-row > .ring {
+  font-size: 14px;
+}
+.work-row > .ring circle {
+  stroke-width: 4;
+}
+.work-say {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.work-row .link {
+  font-size: var(--t-meta);
+}
+.work-more {
+  color: var(--soft);
+}
+.work-detail {
+  flex: 1 0 100%;
+  min-width: 0;
+  display: grid;
+  gap: var(--s1);
+  padding: 2px 0 var(--s2) 22px;
+}
+.work-output {
+  max-height: 260px;
+  overflow: auto;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-control);
+  background: var(--lit);
+  font: 400 var(--t-meta)/1.5 var(--code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.work-thought,
+.work-note {
+  font-size: var(--t-meta);
+  color: var(--soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.work-note.say-error {
+  color: var(--error);
+}
+.composer {
+  margin: 0 var(--s3) var(--s3);
+  padding: var(--s2);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-surface);
+  background: var(--lit);
+}
+.composer:focus-within {
+  border-color: var(--ink);
+}
+.composer textarea {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px var(--s2);
+  resize: none;
+  outline: none;
+  line-height: 1.5;
+}
+.composer textarea::placeholder {
+  color: var(--faint);
+  opacity: 1;
+}
+.composer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 var(--s2);
+  border-radius: var(--r-control);
+  font-size: var(--t-meta);
+  color: var(--soft);
+  white-space: nowrap;
+}
+.chip:hover,
+.chip[data-state="open"] {
+  background: var(--pick);
+  color: var(--ink);
+}
+.chip[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 680;
+}
+
+/* ------------------------------------------------------ Where an agent is working
+   Asked for by the owner: the one light in the app that is not a state. It lies
+   outside the panel like every halo, and the words beside it say who. */
+
+.agent-halo {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  animation: halo-in var(--m-close) var(--ease);
+}
+.body {
+  position: relative;
+}
+.agent-halo > i {
+  position: absolute;
+  inset: -4px;
+  overflow: hidden;
+  padding: 2.5px;
+  border-radius: 13px;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.agent-halo > i:first-child {
+  inset: -9px;
+  padding: 8px;
+  border-radius: 17px;
+  filter: blur(6px);
+  opacity: 0.75;
+}
+.agent-halo b {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(160%, 200vh);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: conic-gradient(
+    oklch(0.68 0.2 20),
+    oklch(0.78 0.16 70),
+    oklch(0.82 0.16 110),
+    oklch(0.76 0.16 160),
+    oklch(0.74 0.14 220),
+    oklch(0.66 0.18 270),
+    oklch(0.68 0.21 320),
+    oklch(0.68 0.2 20)
+  );
+  animation: turn 3.2s linear infinite;
+}
+.agent-halo > span {
+  position: absolute;
+  top: -13px;
+  right: var(--s4);
+  padding: 1px var(--s2);
+  border-radius: var(--r-control);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: var(--t-meta);
+  font-weight: 600;
+  line-height: 1.5;
+}
+@keyframes halo-in {
+  from {
+    opacity: 0;
+  }
+}
+/* Reading the whole notebook: the light runs along the top of the page */
+.page[data-agent-reading]::before {
+  content: "";
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: block;
+  height: 3px;
+  margin-bottom: -3px;
+  background: linear-gradient(90deg, oklch(0.68 0.2 20), oklch(0.82 0.16 110), oklch(0.74 0.14 220), oklch(0.68 0.21 320), oklch(0.68 0.2 20)) 0 0 / 50% 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-halo,
+  .agent-halo b {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .agent-halo > i {
+    display: none;
+  }
+  .agent-halo {
+    outline: 3px solid Highlight;
+  }
+  .agent-mark {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+
+.work-plot {
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: var(--r-control);
+  background: oklch(0.993 0.0035 85);
+}

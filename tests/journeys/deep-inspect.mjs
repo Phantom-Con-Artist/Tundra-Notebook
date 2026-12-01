@@ -1,0 +1,23 @@
+// Needs TUNDRA_ML_PYTHON: an interpreter in a venv with numpy, pandas, torch and ipykernel.
+import {home,launch,wait,S,ROOT} from './app.mjs'
+import fs from 'fs'
+import path from 'path'
+const ML=process.env.TUNDRA_ML_PYTHON; if(!ML){console.log('SKIP no TUNDRA_ML_PYTHON');process.exit(0)}
+const H=home(); fs.rmSync(H+'/.tundra-notebook/default-kernel'); fs.symlinkSync(path.resolve(ML,'../..'),H+'/.tundra-notebook/default-kernel')
+const c=(id,s)=>({cell_type:'code',id,metadata:{},source:s,execution_count:null,outputs:[]})
+fs.writeFileSync(H+'/Tundra/deep.ipynb',JSON.stringify({cells:[c('a','import numpy as np, pandas as pd, torch'),c('b',"df = pd.DataFrame({'price': [1.5, None, 3.0, 4.25], 'city': ['A', None, None, 'B'], 'when': pd.to_datetime(['2026-01-01'] * 4)})"),c('c',"w = torch.tensor([1.0, float('nan'), 3.0], requires_grad=True)\nnet = torch.nn.Linear(3, 2)"),c('d','big = np.ones(60_000_000)'),c('e','lr = 0.1\nprint("loss", round(1 / lr, 3))')],metadata:{},nbformat:4,nbformat_minor:5}))
+const {app,page,errors,size,shot,theme}=await launch(H)
+const ok=(n,x,y='')=>console.log(x?'PASS':'FAIL',n,x?'':JSON.stringify(y).slice(0,400))
+await theme('light'); await size(1500,940); await wait(2500); await page.locator('.row-main[data-path$="deep.ipynb"]').dblclick(); await wait(2500); for(let i=0;i<120;i++){ if((await page.textContent('.kernel')).includes('Ready')) break; await wait(300)}
+await page.locator('.menu-trigger',{hasText:'Run'}).first().click(); await page.locator('.menu-item',{hasText:/^Run all$/}).click(); const t0=Date.now(); for(let i=0;i<400;i++){ if(await page.locator('.cell[data-state=fresh]').count()===5) break; await wait(300)} console.log('run all',Date.now()-t0,'ms',(await page.locator('.cell').evaluateAll(a=>a.map(x=>x.dataset.state))).join())
+await page.locator('.cell').nth(3).locator('.cm-line').first().click(); await page.keyboard.press('Escape'); await wait(500); ok('a cell says what it added',/\+\d+ MB RAM/.test(await page.locator('.cell').nth(3).textContent()),await page.locator('.cell').nth(3).textContent()); ok('small ones say nothing',!(await page.locator('.cell').nth(4).textContent()).includes('RAM'))
+await page.locator('.status-docks button',{hasText:'Variables'}).click(); await wait(1500)
+const open=async n=>{await page.locator('.var-row',{hasText:n}).first().click(); await wait(1200); return page.locator('.var-detail').first().textContent()}
+await page.locator('.cell').nth(4).locator('.cm-line').first().click(); await page.keyboard.press('Control+End'); for(let i=0;i<2;i++){await page.keyboard.press('Enter'); await page.keyboard.type('globals().update({"many%d" % i: i for i in range(40)})')} await page.keyboard.press('Control+Enter'); await wait(2500); ok('many values do not stretch the window',await page.evaluate(()=>document.scrollingElement.scrollHeight<=innerHeight)); for(let i=0;i<2;i++){} 
+let t=await open('df'); ok('table columns',t.includes('price')&&t.includes('25%')&&t.includes('datetime'),t); ok('stays in the panel',await page.evaluate(()=>{const d=document.querySelector('.dock-body');return d.scrollWidth<=d.clientWidth+1})); await shot('v1-df'); t=await open('w'); ok('tensor',t.includes('1 NaN')&&t.includes('cpu')&&t.includes('on, none yet'),t); await shot('v2-tensor'); t=await open('net'); ok('model',t.includes('Parameters')&&t.includes('8'),t)
+await theme('dark'); await wait(200); await shot('v3-dark'); await theme('light')
+await page.locator('.meters').click(); await wait(1500); ok('kernel holds',(await page.locator('.holds').textContent()).includes('RAM')); await page.locator('button',{hasText:'Free unused memory'}).click(); await wait(1500); ok('freeing answers',await page.locator('body').innerText().then(x=>/Freed|nothing to free/.test(x))); await shot('v4-runtime')
+for(const lr of ['0.2','0.5']){ await page.locator('.cell').nth(4).locator('.cm-line').first().click(); await page.keyboard.press('End'); for(let i=0;i<3;i++) await page.keyboard.press('Backspace'); await page.keyboard.type(lr); await page.keyboard.press('Control+Enter'); await wait(1800)}
+await page.keyboard.press('Escape'); await page.locator('.status-docks button',{hasText:'History'}).click(); await wait(1200); await page.locator('.version').nth(0).click(); await wait(300); await page.locator('button',{hasText:/^Compare$/}).click(); await page.locator('.version').nth(2).click(); await wait(300); await page.locator('button',{hasText:'Compare with the marked run'}).click(); await wait(1200)
+t=await page.locator('section[aria-label="Compare two runs"]').textContent(); ok('two runs side by side',t.includes('lr = 0.1')&&t.includes('lr = 0.5')&&t.includes('loss 10')&&t.includes('loss 2'),t); await shot('v5-compare')
+console.log('errors',errors); await app.close()

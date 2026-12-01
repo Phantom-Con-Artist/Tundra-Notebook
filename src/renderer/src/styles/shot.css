@@ -1,0 +1,50 @@
+/* Cells drawn for a picture: the same cells, nothing to click, nothing hidden */
+
+html:has(.shot),
+html:has(.shot) body,
+html:has(.shot) #root {
+  height: auto;
+  overflow: visible;
+}
+.shot {
+  overflow: visible;
+}
+.shot .sheet {
+  padding: var(--s4) var(--s5) var(--s4) 0;
+}
+.shot .cell {
+  margin-bottom: 18px;
+}
+.shot :is(.between, .cell-more, .input-prompt, .run-warning-acts, .output-note .link) {
+  display: none;
+}
+.shot *,
+.shot *::before,
+.shot *::after {
+  animation: none !important;
+  transition: none !important;
+}
+.shot[data-part="output"] .frame,
+.shot[data-part="input"] .outputs {
+  display: none;
+}
+/* A picture cannot be scrolled, so long lines wrap */
+.shot :is(.out, .editor, .prose pre) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.shot-flow {
+  box-sizing: border-box;
+  padding: var(--s4);
+}
+.shot-flow .flow-tools > .chip {
+  display: none;
+}
+.shot-flow .flow-detail {
+  position: static;
+  margin: 0;
+  padding: var(--s3) 0;
+}
+.shot .cm-scroller {
+  overflow: hidden;
+}
