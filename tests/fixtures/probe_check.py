@@ -33,9 +33,18 @@ g["step"] = np.ones(62_000_000, dtype=np.float32)
 g["step"][::32] = np.nan
 g["grid"] = np.zeros((8000, 8000), dtype=np.float32)
 g["grid"][::6] = 1
+g["skew"] = np.zeros((1, 1, 1, 120_000_000), dtype=np.int8)
+g["rgb"] = np.tile(np.array([0, 100, 200], dtype=np.uint8), (30_000_000, 1))
+g["flat"] = np.ones((1, 40_000_000), dtype=np.float32)
+g["times"] = 1.7e9 + np.arange(3.0)
+g["vast"] = np.array([1e200, -1e200, 1e200])
+g["masked"] = np.ma.array([10.0, 20.0, 30.0], mask=[False, True, True])
+g["hidden"] = np.ma.array([1.0], mask=[True])
+g["maskflag"] = np.ma.array([True, True, False], mask=[False, True, False])
+g["matrix"] = np.matrix([[np.nan, np.nan]])
 state_np = np.random.get_state()[1].copy()
 t = time.time()
-out["numpy"] = ask(g, "a", "ints", "flags", "empty", "scalar", "objs", "cplx", "big", "strided", "plain", "text", "gone", "step", "grid")
+out["numpy"] = ask(g, "a", "ints", "flags", "empty", "scalar", "objs", "cplx", "big", "strided", "plain", "text", "gone", "step", "grid", "skew", "rgb", "flat", "times", "vast", "masked", "hidden", "maskflag", "matrix")
 out["secs"] = time.time() - t
 out["np_rng_same"] = bool((np.random.get_state()[1] == state_np).all())
 
@@ -67,18 +76,23 @@ try:
     g["dup"] = pd.DataFrame([[1, 2]], columns=["x", "x"])
     g["nodf"] = pd.DataFrame()
     g["long"] = pd.DataFrame({"x": np.arange(3_000_000)})
+    sparse = np.full(3_000_000, np.nan)
+    sparse[7] = 1
+    g["rare"] = pd.DataFrame({"x": sparse})
     g["every4"] = pd.DataFrame({"b": np.where(np.arange(3_000_000) % 4 == 0, np.nan, np.arange(3_000_000) % 2)})
+    g["huge"] = pd.DataFrame({"x": np.where(np.arange(21_000_000) % 10 == 0, np.nan, 1.0)})
     g["multi"] = pd.DataFrame({("a", 1): [1], ("b", 2): [2]})
-    out["pandas"] = ask(g, "df", "ser", "wide", "dup", "nodf", "long", "multi", "every4")
+    out["pandas"] = ask(g, "df", "ser", "wide", "dup", "nodf", "long", "multi", "every4", "rare", "huge")
 except ImportError:
     pass
 try:
     import polars as pl
 
     g["pf"] = pl.DataFrame({"n": [1.0, None, 3.0], "s": ["a", None, "b"], "f": [float("nan"), 1.0, 2.0]})
+    g["plnan"] = pl.DataFrame({"f": [1.0, 2.0, 3.0, float("nan"), None]})
     g["pl4"] = pl.DataFrame({"b": [None if i % 4 == 0 else i % 2 for i in range(2_400_000)]})
     g["lazy"] = g["pf"].lazy()
-    out["polars"] = ask(g, "pf", "lazy", "pl4")
+    out["polars"] = ask(g, "pf", "lazy", "pl4", "plnan")
 except ImportError:
     pass
 try:
@@ -99,8 +113,15 @@ try:
     net.eval()
     g["net"] = net
     g["fresh_net"] = torch.nn.Linear(2, 2)
+    g["vastsparse"] = torch.sparse_coo_tensor([[0], [0]], [1.0], (100_000, 100_000))
+    g["csr"] = torch.eye(3).to_sparse_csr()
+    g["emb"] = torch.nn.Embedding(5, 2, sparse=True)
+    g["emb"](torch.tensor([1, 1])).sum().backward()
+    g["embw"] = g["emb"].weight
+    g["cgrad"] = torch.zeros(1, dtype=torch.complex64, requires_grad=True)
+    g["cgrad"].grad = torch.tensor([10j], dtype=torch.complex64)
     state = torch.random.get_rng_state().clone()
-    out["torch"] = ask(g, "t", "half", "meta", "sparse", "ti", "net", "fresh_net", "tstep")
+    out["torch"] = ask(g, "t", "half", "meta", "sparse", "ti", "net", "fresh_net", "tstep", "vastsparse", "csr", "emb", "embw", "cgrad")
     out["rng_same"] = bool((torch.random.get_rng_state() == state).all())
     out["grad_same"] = g["t"].grad is None
 except ImportError:

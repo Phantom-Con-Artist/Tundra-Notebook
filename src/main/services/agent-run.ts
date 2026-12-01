@@ -2,7 +2,7 @@ import type { DisciplineSnapshot } from '@shared/discipline'
 import { say as sayMemory } from '@shared/memory'
 import { EMPTY, oldInputs, whyOld } from '@shared/sequence'
 import { dirname } from 'path'
-import type { ExecutionCoordinator } from './execution-coordinator'
+import type { ExecutionCoordinator, RunFinished, RunStarted } from './execution-coordinator'
 import { markFiles, readOutputs, writtenFiles, type FileMark, type ImageContent, type Media } from './output-reader'
 import type { NotebookSession } from './session-manager'
 
@@ -36,6 +36,9 @@ interface Live {
   written?: Awaited<ReturnType<typeof writtenFiles>>
   done: 'ok' | Error | null
   code: string
+  /** The kernel said it failed, even if no error was printed. */
+  failed?: boolean
+  started?: boolean
 }
 
 interface Options {
@@ -54,18 +57,41 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 export class AgentRuns {
   private live = new Map<string, Live>()
 
-  constructor(private readonly o: Options) {}
+  constructor(private readonly o: Options) {
+    this.follow()
+  }
 
   /** Start, unless it is already running or waiting: then join that run. */
   async start(sess: NotebookSession, cellIds: string | string[], author: string, batchId?: string, still: () => boolean = () => true): Promise<boolean> {
-    const { filePath } = sess.store.getDocument()
+    const { filePath, id: docId } = sess.store.getDocument()
     // On another machine the files it writes are not here
     const before = await markFiles(filePath && !sess.remote ? dirname(filePath) : null)
     // Nothing waits from here on: a batch is queued whole before any of it can fail,
     // and two agents cannot both find the same cell idle
-    if (!still()) return false
+    if (!still() || sess.store.disposed || sess.store.getDocument().id !== docId) return false
     for (const id of [cellIds].flat()) this.queue(sess, id, author, before, batchId)
     return true
+  }
+
+  /** The code that really ran, which may be newer than what was queued, and whether it failed. */
+  private follow(): void {
+    this.o.coordinator.on?.('run_started', (e: RunStarted) => {
+      const live = this.live.get(`${e.sessionId}\n${e.cellId}`)
+      if (live?.done !== null) return
+      live.code = e.code
+      live.started = true
+      // The end of a run before this one is not its own
+      live.failed = false
+    })
+    this.o.coordinator.on?.('run_finished', (e: RunFinished) => {
+      const live = this.live.get(`${e.sessionId}\n${e.cellId}`)
+      if (live?.done === null && live.started) live.failed = e.status === 'error'
+    })
+  }
+
+  /** A closed notebook's runs, with their pictures, are no longer needed. */
+  forget(sessionId: string): void {
+    for (const key of this.live.keys()) if (key.startsWith(`${sessionId}\n`)) this.live.delete(key)
   }
 
   private queue(sess: NotebookSession, cellId: string, author: string, before: Map<string, FileMark>, batchId?: string): void {
@@ -74,12 +100,13 @@ export class AgentRuns {
     if (going && going.done === null) return
     const cell = sess.store.getCell(cellId)
     const live: Live = { startedAt: Date.now(), before, done: null, code: cell?.source ?? '', promise: Promise.resolve('ok') }
+    // Known before it is asked for, since it may start at once
+    this.live.set(key, live)
     live.promise = this.o.coordinator
       .enqueueCell(sess.sessionId, cellId, author, batchId)
       .then(() => 'ok' as const)
       .catch((err) => (err instanceof Error ? err : new Error(String(err))))
       .then((end) => (live.done = end))
-    this.live.set(key, live)
   }
 
   /** Wait a while, then report. Comes back early when the cell ends or asks the person something. */
@@ -110,11 +137,13 @@ export class AgentRuns {
     const written = live.written ?? { files: [], more: 0 }
     const images = [...read.images, ...written.files.flatMap((f) => (f.image ? [f.image] : []))].slice(0, 5)
 
+    // What the cell says of its last run is about this one only if this one ended
+    const ended = live.done === 'ok'
     const common: Omit<RunReport, 'status'> = {
       ...base,
       runCount: cell.execution_count,
-      durationMs: live.done === null ? Date.now() - live.startedAt : (cell.metadata.tundra?.durationMs ?? Date.now() - live.startedAt),
-      ...(live.done !== null && sayMemory(cell.metadata.tundra?.memory) ? { memory: sayMemory(cell.metadata.tundra?.memory) } : {}),
+      durationMs: live.done === null || !ended ? Date.now() - live.startedAt : (cell.metadata.tundra?.durationMs ?? Date.now() - live.startedAt),
+      ...(ended && sayMemory(cell.metadata.tundra?.memory) ? { memory: sayMemory(cell.metadata.tundra?.memory) } : {}),
       output: read.text || (live.done === null ? '(nothing yet)' : '(no output)'),
       ...(read.cut ? { outputCut: read.cut } : {}),
       ...(read.files.length ? { files: read.files } : {}),
@@ -131,10 +160,13 @@ export class AgentRuns {
       const status = skipped ? 'skipped' : 'stopped'
       return { report: { ...common, status, output: skipped ? undefined : common.output, warnings: [live.done.message], next: skipped ? 'Fix the cell that failed first.' : /died|stopped|exited|restart/i.test(live.done.message) ? 'The kernel has lost its variables. Run the cells this one needs, then this one.' : undefined }, images }
     }
+    // Emptied before its turn, nothing ran. Emptied while it ran, it did
+    if (!live.started && (cell.cell_type !== 'code' || !cell.source.trim())) return { report: { ...base, status: 'ok', output: cell.cell_type === 'code' ? '(the cell is empty)' : '(a text cell, so nothing ran)' }, images: [] }
     const consequences = this.consequences(sess, snapshot, cellId, live)
     if (read.error) {
       return { report: { ...common, ...consequences, status: 'error', error: read.error, next: `It failed${read.error.line ? ` on line ${read.error.line}` : ''}. Names it wrote before failing are in the kernel. Fix the cause and run it again.` }, images }
     }
+    if (live.failed) return { report: { ...common, ...consequences, status: 'error', next: 'The kernel says it failed, but printed no error.' }, images }
     return { report: { ...common, ...consequences, status: 'ok' }, images }
   }
 

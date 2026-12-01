@@ -7,14 +7,14 @@ import { useUiStore } from '@renderer/stores/ui-store'
 import { Diff } from './Diff'
 
 /** The cells two versions do not agree on. `here` and `there` name them. */
-function Choose({ cells, here, there, chosen, choose }: { cells: CellConflict[]; here: string; there: string; chosen: MergeChoices; choose: (id: string, c: MergeChoice) => void }) {
+function Choose({ cells, open = true, here, there, chosen, choose }: { cells: CellConflict[]; /** It is the notebook on screen, so its cells have numbers. */ open?: boolean; here: string; there: string; chosen: MergeChoices; choose: (id: string, c: MergeChoice) => void }) {
   const doc = useNotebookStore((s) => s.doc?.cells)
   return (
     <ul className="conflicts">
       {cells.map((c, i) => {
         const now = chosen[c.cellId]
-        const number = (doc?.findIndex((x) => x.id === c.cellId) ?? -1) + 1
-        const title = number ? `cell ${number}` : `a cell that is not in ${here}`
+        const number = open ? (doc?.findIndex((x) => x.id === c.cellId) ?? -1) + 1 : 0
+        const title = number ? `cell ${number}` : open ? `a cell that is not in ${here}` : 'a cell of another notebook'
         const pick = (p: 'ours' | 'theirs' | 'both', label: string) => (
           <button type="button" className="button framed" aria-pressed={now?.pick === p} onClick={() => choose(c.cellId, { pick: p })}>{label}</button>
         )
@@ -34,7 +34,7 @@ function Choose({ cells, here, there, chosen, choose }: { cells: CellConflict[];
                     {pick('ours', here)}
                     {pick('theirs', there)}
                     {pick('both', 'Both')}
-                    <button type="button" className="button framed" aria-pressed={now?.pick === 'text'} onClick={() => choose(c.cellId, { pick: 'text', text: now?.pick === 'theirs' ? c.theirs : now?.pick === 'both' ? `${c.ours}\n\n${c.theirs}` : c.ours })}>Edit</button>
+                    <button type="button" className="button framed" aria-pressed={now?.pick === 'text'} onClick={() => now?.pick !== 'text' && choose(c.cellId, { pick: 'text', text: now?.pick === 'theirs' ? c.theirs : now?.pick === 'both' ? `${c.ours}\n\n${c.theirs}` : c.ours })}>Edit</button>
                   </>
                 ) : (
                   <>
@@ -60,7 +60,7 @@ export interface MergeState {
 }
 
 /** What a merge would do, and the cells to choose between. Nothing happens until Merge. */
-export function MergeReview({ state, into, done }: { state: MergeState; into: string; done: () => Promise<void> }) {
+export function MergeReview({ state, into, own, done }: { state: MergeState; into: string; /** Where the open notebook is in the repository. */ own: string; done: () => Promise<void> }) {
   const [choices, setChoices] = useState<Record<string, MergeChoices>>({})
   const [busy, setBusy] = useState(false)
   const { name, preview } = state
@@ -85,7 +85,7 @@ export function MergeReview({ state, into, done }: { state: MergeState; into: st
       {preview.conflicts.map((f) => (
         <div key={f.file}>
           <h3 className="group-name">{f.file}</h3>
-          <Choose cells={f.cells} here={into} there={name} chosen={choices[f.file] ?? {}} choose={(id, c) => setChoices((all) => ({ ...all, [f.file]: { ...all[f.file], [id]: c } }))} />
+          <Choose cells={f.cells} open={f.file === own} here={into} there={name} chosen={choices[f.file] ?? {}} choose={(id, c) => setChoices((all) => ({ ...all, [f.file]: { ...all[f.file], [id]: c } }))} />
         </div>
       ))}
       <div className="dock-acts">
@@ -188,7 +188,7 @@ export function Asides({ asides, refresh }: { asides: SetAside[]; refresh: () =>
       <ul className="versions">
         {asides.map((s) => (
           <li key={s.hash}>
-            <button type="button" className="version" aria-expanded={open === s.hash} onClick={() => show(open === s.hash ? null : s.hash)}>
+            <button type="button" className="version" disabled={busy} aria-expanded={open === s.hash} onClick={() => show(open === s.hash ? null : s.hash)}>
               <span className="grow">{s.message}</span>
               <span className="meta">{ago(Date.parse(s.at))}</span>
             </button>

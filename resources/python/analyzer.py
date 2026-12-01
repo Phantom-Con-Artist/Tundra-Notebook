@@ -464,7 +464,14 @@ def imported(tree):
         elif isinstance(node, ast.Name):
             if isinstance(node.ctx, ast.Store):
                 other.add(node.id)
+        elif isinstance(node, COMPREHENSIONS):
+            # Its targets are its own; only a walrus leaks out
+            other.update(n.target.id for n in ast.walk(node) if isinstance(n, ast.NamedExpr))
         elif not isinstance(node, ast.Lambda):
+            if isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
+                other.add(node.name)
+            elif isinstance(node, ast.MatchMapping) and node.rest:
+                other.add(node.rest)
             queue.extend(ast.iter_child_nodes(node))
     return names - other - {"*"}
 
@@ -490,13 +497,13 @@ def only(node, kinds):
     """The statement, or everything a loop or branch holds, is of these kinds."""
     if isinstance(node, kinds):
         return True
-    return isinstance(node, (ast.For, ast.If, ast.With)) and all(only(n, kinds) for n in [*node.body, *getattr(node, "orelse", [])])
+    return isinstance(node, (ast.For, ast.AsyncFor, ast.If, ast.With, ast.AsyncWith)) and all(only(n, kinds) for n in [*node.body, *getattr(node, "orelse", [])])
 
 
 def role_of(tree, notes):
     """One word for what a cell is mainly there to do. A guess from its calls, for drawing only."""
     body = [n for n in tree.body if not isinstance(n, (ast.Import, ast.ImportFrom, ast.Pass)) and not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str))]
-    brought = len(body) < len(tree.body) or bool(notes)
+    brought = bool(notes) or any(isinstance(n, (ast.Import, ast.ImportFrom)) for n in tree.body)
     if not body:
         return "setup" if brought else "work"
     calls = [(c, c.func.attr if isinstance(c.func, ast.Attribute) else c.func.id if isinstance(c.func, ast.Name) else "") for c in calls_in(body)]

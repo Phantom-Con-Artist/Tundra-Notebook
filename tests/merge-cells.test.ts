@@ -70,6 +70,12 @@ describe('merging by cell', () => {
     expect(r.notebook.cells[1].attachments).toEqual({ p: { x: '2' } })
     expect(r.notebook.metadata).toEqual({ title: 'ours', k: 2, n: 3 })
   })
+  it('an id that every object has is an id like any other', async () => {
+    for (const id of ['toString', 'constructor', '__proto__']) {
+      expect((await run([[id, '1']], [[id, 'o']], [[id, 't']])).conflicts, id).toHaveLength(1)
+      expect((await run([[id, '1']], [], [[id, 't']])).conflicts, id).toHaveLength(1)
+    }
+  })
   it('never loses a cell or invents one, whatever both sides did', async () => {
     let seed = 3
     const rnd = (n: number): number => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff), Math.floor((seed / 0x7fffffff) * n))

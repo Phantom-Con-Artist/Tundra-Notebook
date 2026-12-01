@@ -88,7 +88,8 @@ export function Threads({ sheet }: { sheet: HTMLElement | null }) {
 
 function CellList({ links, side }: { links: CellLink[]; side: 'from' | 'to' }) {
   const order = useOrder()
-  return links.map((l, i) => {
+  // What was read of the code may be a moment older than the cells
+  return links.filter((l) => order.includes(l[side])).map((l, i) => {
     const number = order.indexOf(l[side]) + 1
     const note = l.status === 'old' && side === 'from' ? ', which ran again later' : l.status === 'other' ? ', but the kernel has it from another cell' : ''
     return (
@@ -122,7 +123,7 @@ export function CellSequence({ id }: { id: string }) {
 
 function Missing({ id, name, definedBelow }: { id: string; name: string; definedBelow: string | null }) {
   const order = useOrder()
-  if (!definedBelow) return <span className="say-stale">Nothing above defines {name}</span>
+  if (!definedBelow || !order.includes(definedBelow)) return <span className="say-stale">Nothing above defines {name}</span>
   return (
     <span>
       <span className="say-stale">{name} is defined below, in cell {order.indexOf(definedBelow) + 1}</span>{' '}
@@ -139,20 +140,23 @@ const GUTTER = 46
 /** The notebook as a sequence: each arc is a value handed from one cell to another. */
 export function SequencePanel() {
   const sequence = useSequence()
-  const all = useNotebookStore((s) => s.doc?.cells)
+  // Only what is shown of a cell, so output that streams in costs nothing here
+  const flat = useNotebookStore(useShallow((s) => s.doc?.cells.flatMap((c) => (c.cell_type === 'code' && c.source.trim() ? [c.id, c.source.trim().split('\n', 1)[0]] : [])) ?? []))
   const states = useDisciplineStore((s) => s.snapshot?.states ?? NO_STATES) as Record<string, { state: CellState }>
   const selected = useUiStore((s) => s.selectedId)
   const order = useOrder()
   const old = useOldInputs()
-  const rows = useMemo(() => (all ?? []).filter((c) => c.cell_type === 'code' && c.source.trim()), [all])
-  const at = new Map(rows.map((c, i) => [c.id, i]))
+  const rows = useMemo(() => Array.from({ length: flat.length / 2 }, (_, i) => ({ id: flat[i * 2], line: flat[i * 2 + 1] })), [flat])
+  const at = useMemo(() => new Map(rows.map((c, i) => [c.id, i])), [rows])
+  const numbers = useMemo(() => new Map(order.map((id, i) => [id, i + 1])), [order])
   const on = selected !== null && at.has(selected) ? selected : null
   const up = useMemo(() => (on ? upstream(sequence, on) : new Set<string>()), [sequence, on])
   const down = useMemo(() => (on ? downstream(sequence, on) : new Set<string>()), [sequence, on])
+  const plan = useMemo(() => (on ? planFor(sequence, order, states, on) : []), [sequence, order, states, on])
+  const ripple = useMemo(() => (on ? rippleFrom(sequence, order, on) : []), [sequence, order, on])
   if (!rows.length) return <p className="meta">Code cells appear here, with a line from each cell to the ones that use it.</p>
 
-  const plan = on ? planFor(sequence, order, states, on) : []
-  const ripple = on ? rippleFrom(sequence, order, on) : []
+  const outOfOrder = Object.entries(sequence.missing).filter(([id]) => numbers.has(id))
   const near = (l: CellLink): boolean => l.from === on || l.to === on || ((up.has(l.from) || l.from === on) && (up.has(l.to) || l.to === on)) || ((down.has(l.from) || l.from === on) && down.has(l.to))
   const drawn = sequence.links.filter((l) => !l.via && at.has(l.from) && at.has(l.to)).sort((a, b) => Number(near(a)) - Number(near(b)))
   return (
@@ -190,8 +194,8 @@ export function SequencePanel() {
               <li key={c.id}>
                 <button type="button" className="arc-row" data-role={role} aria-current={c.id === on || undefined} title={why ? whyOld(why) : undefined} onClick={() => jump(c.id)}>
                   <Ring state={why ? 'stale' : (states[c.id]?.state ?? 'not_run')} />
-                  <span className="arc-no">{order.indexOf(c.id) + 1}</span>
-                  <code className="grow">{c.source.trim().split('\n')[0]}</code>
+                  <span className="arc-no">{numbers.get(c.id)}</span>
+                  <code className="grow">{c.line}</code>
                   {role && <span className="meta">{role === 'this' ? 'this' : role === 'needed' ? 'needed' : 'fed'}</span>}
                 </button>
               </li>
@@ -200,11 +204,11 @@ export function SequencePanel() {
         </ol>
       </div>
       <p className="meta dock-lead arc-key">Solid: ran in this order. Dashed: from the code, not run yet. Amber: the first cell ran again later.</p>
-      {Object.entries(sequence.missing).length > 0 && (
+      {outOfOrder.length > 0 && (
         <section className="dock-section">
           <h3 className="group-name">Out of order</h3>
           <ul className="missing">
-            {Object.entries(sequence.missing).flatMap(([id, names]) =>
+            {outOfOrder.flatMap(([id, names]) =>
               names.map((m) => (
                 <li key={id + m.name}>
                   <button type="button" className="link" onClick={() => jump(id)}>Cell {order.indexOf(id) + 1}</button>: <Missing id={id} {...m} />

@@ -22,7 +22,7 @@ import type { Arctic } from './services/arctic'
 import type { GitDesk } from './services/git-desk'
 import { around, buildFlow, flowMermaid, flowOutline } from '@shared/flow'
 import { bytes } from '@shared/memory'
-import { cleanNotebook } from './services/notebook-clean'
+import { cleanNotebook, longestRising } from './services/notebook-clean'
 import { hasConflictMarks } from './services/py-copy'
 import type { Shot, ShotRequest } from './services/notebook-shot'
 import { SessionManager, type NotebookSession } from './services/session-manager'
@@ -99,7 +99,10 @@ export function cellChanges(before: NotebookCell[], after: NotebookCell[]): Agen
   const stay = after.filter((c) => was.has(c.id)).map((c) => c.id)
   const order = before.filter((c) => is.has(c.id)).map((c) => c.id)
   // The cell whose removal puts the rest back in order is the one that moved
-  const moved = new Set(stay.join() === order.join() ? [] : stay.filter((id) => stay.filter((x) => x !== id).join() === order.filter((x) => x !== id).join()).slice(0, 1))
+  const one = stay.filter((id) => stay.filter((x) => x !== id).join() === order.filter((x) => x !== id).join()).slice(0, 1)
+  const place = new Map(order.map((id, i) => [id, i]))
+  const inOrder = new Set(longestRising(stay.map((id) => place.get(id)!)))
+  const moved = new Set(stay.join() === order.join() ? [] : one.length ? one : stay.filter((id) => !inOrder.has(place.get(id)!)))
   after.forEach((c, i) => {
     const w = was.get(c.id)
     const base = { cellId: c.id, cellType: c.cell_type, number: i + 1, after: c.source }
@@ -211,6 +214,7 @@ export class TundraMcpServer extends EventEmitter {
     private readonly desk: GitDesk | null = null
   ) {
     super()
+    this.sessions.on('session_closed', (id: string) => this.runs.forget(id))
     this.runs = new AgentRuns({ coordinator, discipline: this.discipline, settled: this.settled, waitingFor: this.waitingFor, media: this.media })
   }
 
@@ -328,7 +332,8 @@ export class TundraMcpServer extends EventEmitter {
       {},
       async () => {
         this.recordToolCall('tundra_read_notebook')
-        return { content: [{ type: 'text', text: describeNotebook(active(), await this.settled(active().sessionId)) }] }
+        const sess = active()
+        return { content: [{ type: 'text', text: describeNotebook(sess, await this.settled(sess.sessionId)) }] }
       }
     )
 
@@ -858,7 +863,7 @@ export class TundraMcpServer extends EventEmitter {
       { hash: z.string().regex(/^[0-9a-f]{40,64}$/), choices: z.array(z.object({ cellId: z.string(), ...Pick })).max(500).default([]) },
       ({ hash, choices }) =>
         git('tundra_git_bring_back', async (desk, sess) => {
-          const left = await desk.bringBack(sess, hash, Object.fromEntries(choices.map((c) => [c.cellId, choiceOf(c)])))
+          const left = await desk.bringBack(sess, hash, Object.assign(Object.create(null), Object.fromEntries(choices.map((c) => [c.cellId, choiceOf(c)]))))
           return left.length ? { back: false, conflicts: left } : { back: true, next: 'Read the notebook again.' }
         })
     )
@@ -883,7 +888,7 @@ export class TundraMcpServer extends EventEmitter {
             return text('A cell changed meanwhile. Nothing was renamed; try again.', true)
           }
           const next = now.map((c) => (bySource.has(c.id) ? { ...c, source: bySource.get(c.id)!, metadata: { ...c.metadata, tundra: { ...c.metadata.tundra, lastEditedBy: 'mcp:tundra_rename' } } } : c))
-          if (preview) return text({ preview: true, cells: r.cells.map((c) => ({ cell: numberOf(c.id), places: c.count, diff: shortDiff(now.find((x) => x.id === c.id)!.source, c.source) })), notes: r.notes })
+          if (preview) return text({ preview: true, cells: r.cells.map((c) => ({ cell: numberOf(c.id, sess), places: c.count, diff: shortDiff(now.find((x) => x.id === c.id)!.source, c.source) })), notes: r.notes })
           return text({ ...commitBatch(sess, next, 'tundra_rename'), notes: r.notes, kernel: `The kernel still holds ${from}. Run the changed cells in order.` })
         } catch (err) {
           return text(message(err), true)
@@ -1123,10 +1128,11 @@ export class TundraMcpServer extends EventEmitter {
         const all = plainOutput(cell.outputs)
         const body = search ? all.split('\n').map((l, i) => `${i + 1}: ${l}`).filter((l) => l.includes(search)).join('\n') : all
         const state = this.discipline(active().sessionId)?.states[cell.id]?.state ?? 'not_run'
+        const number = numberOf(cell.id)
         const read = offset === 0 && !search ? await readOutputs(cell.outputs, cell.source, this.media) : null
         return {
           content: [
-            { type: 'text' as const, text: JSON.stringify({ cell: numberOf(cell.id), state, trustworthy: state === 'fresh' || state === 'error', characters: body.length, from: offset, text: body.slice(offset, offset + limit) || '(no text)', ...(offset + limit < body.length ? { next: `offset: ${offset + limit}` } : {}), ...(read?.error ? { error: read.error } : {}), ...(read?.files.length ? { files: read.files } : {}) }, null, 2) },
+            { type: 'text' as const, text: JSON.stringify({ cell: number, state, trustworthy: state === 'fresh' || state === 'error', characters: body.length, from: offset, text: body.slice(offset, offset + limit) || '(no text)', ...(offset + limit < body.length ? { next: `offset: ${offset + limit}` } : {}), ...(read?.error ? { error: read.error } : {}), ...(read?.files.length ? { files: read.files } : {}) }, null, 2) },
             ...(read?.images ?? [])
           ]
         }
@@ -1211,6 +1217,7 @@ export class TundraMcpServer extends EventEmitter {
       const asked = cellId !== undefined || index !== undefined
       const cell = cellId !== undefined ? doc.cells.find((c) => c.id === cellId) : index !== undefined ? doc.cells[index] : undefined
       if (asked && !cell) throw new Error('Cell not found.')
+      if (cell && (cell.cell_type !== 'code' || !cell.source.trim())) throw new Error(`Cell ${doc.cells.indexOf(cell) + 1} is ${cell.cell_type === 'code' ? 'empty' : 'a text cell'}, so nothing flows through it.`)
       const flow = buildFlow(doc.cells.map((c) => ({ id: c.id, type: c.cell_type, source: c.source })), snapshot?.sequence ?? EMPTY)
       if (!flow.bands.length) throw new Error('This notebook has no code to draw.')
       // As the rings say it: fresh code on input that is out of date is not fresh
@@ -1310,8 +1317,10 @@ export class TundraMcpServer extends EventEmitter {
         if (sess.remote) return text(elsewhere(sess), true)
         const pythonPath =
           sess.pythonPath || this.uvManager.getDefaultKernelPythonPath()
+        const { id } = sess.store.getDocument()
         const result = await this.uvManager.installPackages(pythonPath, packages)
-        if (result.ok) {
+        // Installing takes a while, and another notebook may be there by now
+        if (result.ok && !sess.store.disposed && sess.store.getDocument().id === id) {
           sess.store.recordInstalledPackages(packages)
         }
         return {
@@ -1331,9 +1340,12 @@ export class TundraMcpServer extends EventEmitter {
         this.recordToolCall('tundra_create_notebook_env')
         const sess = active()
         if (sess.remote) return text(`This notebook runs on ${sess.remote}. The person chooses where it runs, in the kernel menu.`, true)
+        const { id } = sess.store.getDocument()
+        const env = await this.uvManager.createNotebookEnv(id, pythonVersion)
+        const envDir = this.uvManager.getNotebookEnvDir(id)
+        // Making it takes a while, and the notebook goes on
         const doc = sess.store.getDocument()
-        const env = await this.uvManager.createNotebookEnv(doc.id, pythonVersion)
-        const envDir = this.uvManager.getNotebookEnvDir(doc.id)
+        if (sess.store.disposed || doc.id !== id) return text('The notebook was closed meanwhile. Its environment was made, but nothing uses it yet.', true)
         const current = doc.metadata.tundra
         sess.store.updateTundraMetadata(
           {

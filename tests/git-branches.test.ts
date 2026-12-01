@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { execFileSync } from 'child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { Arctic } from '../src/main/services/arctic'
@@ -121,6 +121,83 @@ describe('branches', () => {
     await expect(br.switch(nb(), 'main', open(START))).rejects.toThrow('filter.i.clean')
     expect(existsSync(join(dir, 'hit'))).toBe(false)
   })
+  it('a repository that claims a folder above its own is no repository of this notebook', async () => {
+    const inner = join(dir, 'inner')
+    execFileSync('mkdir', ['-p', inner])
+    execFileSync('git', ['init', '-q'], { cwd: inner })
+    execFileSync('git', ['config', 'core.worktree', '../..'], { cwd: inner })
+    writeFileSync(join(inner, 'x.ipynb'), raw('a=1'))
+    writeFileSync(join(dir, 'precious.txt'), 'keep')
+    const s = await git.status(join(inner, 'x.ipynb'), raw('a=1'), dir)
+    expect(s.root).toBeNull()
+    expect(s.blocked).toContain('outside')
+    await expect(br.create(join(inner, 'x.ipynb'), 'y')).rejects.toThrow('outside')
+    await expect(git.commit(join(inner, 'x.ipynb'), raw('a=1'), 'm')).rejects.toThrow('outside')
+    expect(readFileSync(join(dir, 'precious.txt'), 'utf8')).toBe('keep')
+  })
+  it('nor with its git folder spread out next to the notebook', async () => {
+    const inner = join(dir, 'bare')
+    mkdirSync(inner)
+    execFileSync('git', ['init', '-q'], { cwd: inner })
+    for (const f of ['HEAD', 'config', 'objects', 'refs']) renameSync(join(inner, '.git', f), join(inner, f))
+    rmSync(join(inner, '.git'), { recursive: true })
+    writeFileSync(join(inner, '.git'), 'gitdir: .\n')
+    execFileSync('git', ['config', '-f', join(inner, 'config'), 'core.worktree', '..'])
+    writeFileSync(join(inner, 'x.ipynb'), raw('a=1'))
+    await expect(git.place(join(inner, 'x.ipynb'))).rejects.toThrow('outside')
+  })
+  it('a list of ignored files that is a link is not written through', async () => {
+    const exclude = join(dir, '.git/info/exclude')
+    writeFileSync(join(dir, 'precious.txt'), 'keep')
+    for (const link of [exclude, join(dir, '.git/info')]) {
+      rmSync(join(dir, '.git/info'), { recursive: true, force: true })
+      if (link === exclude) {
+        mkdirSync(join(dir, '.git/info'))
+        symlinkSync(join(dir, 'precious.txt'), link)
+      } else {
+        mkdirSync(join(dir, 'else'))
+        symlinkSync(join(dir, 'else'), link)
+      }
+      await git.ignoreNotebook(nb())
+    }
+    expect(readFileSync(join(dir, 'precious.txt'), 'utf8')).toBe('keep')
+    expect(existsSync(join(dir, 'else/exclude'))).toBe(false)
+  })
+  it('a switch that cannot finish is taken back', async () => {
+    await br.create(nb(), 'x')
+    await commit(raw('a=9', 'b=2', 'c=3'))
+    writeFileSync(join(dir, '.git', 'HEAD.lock'), '')
+    await expect(br.switch(nb(), 'main', open(raw('a=9', 'b=2', 'c=3')))).rejects.toThrow()
+    rmSync(join(dir, '.git', 'HEAD.lock'))
+    expect(sh('branch', '--show-current').trim()).toBe('x')
+    expect(await cellsIn()).toEqual(['a=9', 'b=2', 'c=3'])
+    expect(sh('status', '--porcelain', 'n.nb.py')).toBe('')
+  })
+  it('a commit and a switch at once never mix two branches', async () => {
+    await br.create(nb(), 'x')
+    const two = raw('a=9', 'b=2', 'c=3')
+    await commit(two)
+    const real = git.git.bind(git)
+    let during: Promise<unknown> | null = null
+    let seen = ''
+    git.git = async (cwd, args, o) => {
+      // Between the commit and the branch that gets it, as slow a moment as there can be
+      if (!during && args[0] === 'commit-tree') {
+        during = br.switch(nb(), 'main', open(two)).catch(() => {})
+        await new Promise((r) => setTimeout(r, 500))
+        seen = sh('branch', '--show-current').trim()
+      }
+      return real(cwd, args, o)
+    }
+    await git.commit(nb(), raw('a=10', 'b=2', 'c=3'), 'late')
+    expect(seen).toBe('x')
+    await during
+    expect(sh('log', '--format=%s', 'x')).toContain('late')
+    expect(sh('log', '--format=%s', 'main')).not.toContain('late')
+    const here = sh('branch', '--show-current').trim()
+    expect(sh('diff', '--cached', '--name-only')).toBe('')
+    expect(sh('rev-parse', 'HEAD')).toBe(sh('rev-parse', here))
+  })
   it('run no hook', async () => {
     const hooks = join(dir, '.git', 'hooks')
     execFileSync('mkdir', ['-p', hooks])
@@ -226,6 +303,23 @@ describe.each([['with merge-tree', false], ['with a git before 2.38', true]])('m
     expect(readFileSync(join(dir, 'lib.py'), 'utf8')).toBe('theirs\n')
     expect(readFileSync(join(dir, 'new.txt'), 'utf8')).toBe('new\n')
   })
+  it('a notebook moved on one side and edited on the other is merged whole, or not at all', async () => {
+    const long = (a: string) => raw(`a=${a}`, ...Array.from({ length: 12 }, (_, i) => `c${i}=line ${i}`))
+    await commit(long('1'), 'long')
+    await br.create(nb(), 'x')
+    sh('mv', 'n.nb.py', 'moved.nb.py')
+    sh('commit', '-qm', 'moved')
+    sh('checkout', '-q', 'main')
+    await commit(long('2'), 'edited')
+    const p = await br.preview(nb(), 'x', {}, open(long('2')))
+    // An older git cannot follow a move, and leaves it to a terminal
+    if (oldGit) return expect(p).toMatchObject({ others: ['n.nb.py'] })
+    expect(p).toMatchObject({ conflicts: [], others: [] })
+    // Two edits that fit as lines, but leave a cell no notebook has
+    const real = copy.read.bind(copy)
+    copy.read = async (py) => (py.includes('line 11') ? Promise.reject(new Error('broken')) : real(py))
+    expect((await br.preview(nb(), 'x', {}, open(long('2')))).others).toEqual(['moved.nb.py'])
+  })
   it('refuses over uncommitted work, or when a side moved meanwhile', async () => {
     const r = await fork(raw('a=1', 'b=2', 'c=33'), raw('a=11', 'b=2', 'c=3'))
     await expect(br.preview(nb(), 'side', {}, open(raw('a=unsaved', 'b=2', 'c=3')))).rejects.toThrow('not committed')
@@ -278,7 +372,7 @@ describe.each([['with merge-tree', false], ['with a git before 2.38', true]])('m
 describe('setting changes aside', () => {
   it('is an ordinary stash that comes back by cell', async () => {
     const edited = raw('a=1', 'b=aside', 'c=3', 'n=new')
-    const back = await br.setAside(nb(), edited, 'half done')
+    const { raw: back } = await br.setAside(nb(), edited, 'half done')
     expect(JSON.parse(back).cells.map((c: { source: string }) => [c.source].flat().join(''))).toEqual(['1', '2', '3'])
     expect(sh('stash', 'list')).toContain('half done')
     expect(sh('stash', 'show', '-p', '--format=', 'stash@{0}')).toContain('+aside')
@@ -302,6 +396,22 @@ describe('setting changes aside', () => {
     expect(r).toMatchObject({ raw: null, conflicts: [{ cellId: 'b', ours: 'now', theirs: 'aside' }] })
     const done = await br.bringBack(nb(), raw('a=1', 'b=now', 'c=3'), s.hash, { b: { pick: 'theirs' } })
     expect(JSON.parse(done.raw!).cells[1].source).toBe('aside')
+  })
+  it('a stash made meanwhile is not dropped in its place', async () => {
+    await br.setAside(nb(), raw('a=1', 'b=aside', 'c=3'), 'mine')
+    const [mine] = await br.asides(nb())
+    const real = git.git.bind(git)
+    let once = true
+    git.git = async (cwd, args, o) => {
+      if (once && args[0] === 'stash' && args[1] === 'drop') {
+        once = false
+        writeFileSync(py(), disk().replace('1', 'other'))
+        sh('stash', 'push', '-qm', 'precious')
+      }
+      return real(cwd, args, o)
+    }
+    await br.dropAside(nb(), mine.hash).catch(() => {})
+    expect(sh('stash', 'list')).toContain('precious')
   })
   it('drops only the one that was meant, and knows stashes from a terminal', async () => {
     writeFileSync(join(dir, 'lib.txt'), '1')

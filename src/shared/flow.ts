@@ -58,7 +58,7 @@ function labelOf(source: string, makes: string[]): string {
   return named.length ? named.slice(0, 3).join(', ') : first
 }
 
-const headingOf = (source: string): string | null => /^#{1,3}\s+(.+)$/m.exec(source.replace(/```[\s\S]*?```/g, ''))?.[1].replace(/[*_`]/g, '').trim() ?? null
+const headingOf = (source: string): string | null => /^#{1,3}\s+(.+)$/m.exec(source.replace(/```[\s\S]*?```/g, ''))?.[1].replace(/[*_`]/g, '').trim() || null
 
 /** The notebook as bands in its own order. What would only clutter is counted, not drawn. */
 export function buildFlow(cells: FlowSource[], sequence: Sequence): Flow {
@@ -67,8 +67,10 @@ export function buildFlow(cells: FlowSource[], sequence: Sequence): Flow {
   const drawn = new Set(cells.filter((c) => c.type === 'code' && c.source.trim()).map((c) => c.id))
   const pairs = new Map<string, FlowLink>()
   let importLinks = 0
+  const place = new Map(cells.map((c, i) => [c.id, i]))
   for (const l of sequence.links) {
-    if (l.via || l.from === l.to || !drawn.has(l.from) || !drawn.has(l.to)) continue
+    // Going up means the links are a moment behind a move
+    if (l.via || l.from === l.to || place.get(l.from)! >= place.get(l.to)! || !drawn.has(l.from) || !drawn.has(l.to)) continue
     const imports = own(does, l.from)?.imports ?? []
     const names = l.names.filter((n) => !imports.includes(n))
     if (!names.length) {
@@ -77,7 +79,6 @@ export function buildFlow(cells: FlowSource[], sequence: Sequence): Flow {
     }
     pairs.set(`${l.from}\n${l.to}`, { from: l.from, to: l.to, names, status: l.status })
   }
-  const place = new Map(cells.map((c, i) => [c.id, i]))
   const links = [...pairs.values()].sort((a, b) => place.get(a.from)! - place.get(b.from)! || place.get(a.to)! - place.get(b.to)!)
   const joined = new Set(links.flatMap((l) => [l.from, l.to]))
 
@@ -179,10 +180,11 @@ export function lanes(trunk: Array<{ from: number; to: number }>, most: number):
   const order = trunk.map((_, i) => i).sort((a, b) => trunk[a].to - trunk[a].from - (trunk[b].to - trunk[b].from) || trunk[a].from - trunk[b].from)
   for (const i of order) {
     const { from, to } = trunk[i]
-    const clash = (l: Array<[number, number]>): number => l.filter(([a, b]) => a < to && from < b).length
+    const [lo, hi] = from < to ? [from, to] : [to, from]
+    const clash = (l: Array<[number, number]>): number => l.filter(([a, b]) => a < hi && lo < b).length
     // All lanes may be in use somewhere; then the one that is least
     const lane = taken.reduce((best, l, k) => (clash(l) < clash(taken[best]) ? k : best), 0)
-    taken[lane].push([from, to])
+    taken[lane].push([lo, hi])
     out[i] = lane
   }
   return out
@@ -339,7 +341,8 @@ function place(cells: FlowCell[], edges: Array<Pick<FlowLink, 'from' | 'to' | 'n
 
   // The whole sits in the middle
   const all = rows.flat()
-  const shift = (width - Math.max(...all.map((x) => x.x + x.w)) - Math.min(...all.map((x) => x.x))) / 2
+  const left = Math.min(...all.map((x) => x.x))
+  const shift = Math.max(-left, (width - Math.max(...all.map((x) => x.x + x.w)) - left) / 2)
   for (const x of all) x.x += shift
 
   const top = (r: number): number => r * (CARD_H + ROW_GAP)

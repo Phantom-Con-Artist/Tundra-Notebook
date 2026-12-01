@@ -45,6 +45,37 @@ describe.skipIf(!existsSync(ml))('what a kernel says about a value', () => {
     expect(o.polars.pl4.columns![0]).toMatchObject({ missing: 600_000, missingPercent: 25, min: '0', max: '1' })
     expect((o as never as { np_rng_same: boolean }).np_rng_same).toBe(true)
   })
+  it('odd shapes and large numbers are measured right', () => {
+    expect(Number(/sample of (\d+)/.exec(o.numpy.skew.notes.join())![1])).toBeLessThanOrEqual(2_000_000)
+    expect([fact(o.numpy.rgb, 'Min'), fact(o.numpy.rgb, 'Max')]).toEqual(['0', '200'])
+    expect(Number(fact(o.numpy.rgb, 'Mean'))).toBeCloseTo(100, -0.5)
+    expect([fact(o.numpy.flat, 'Mean'), o.numpy.flat.notes]).toEqual(['1', []])
+    expect(fact(o.numpy.times, 'Spread')).toBe('0.8165')
+    expect([fact(o.numpy.vast, 'Max'), fact(o.numpy.vast, 'Spread')]).toEqual(['1e+200', undefined])
+    expect(o.polars.plnan.columns![0]).toMatchObject({ missing: 2, min: '1', max: '3' })
+    expect(JSON.stringify(o.pandas.rare.columns)).not.toMatch(/nan|None/i)
+    expect(o.pandas.rare.columns![0]).toMatchObject({ missing: 2_999_999 })
+  })
+  it('masked values are left out, and a matrix is measured', () => {
+    const { masked, hidden, maskflag, matrix } = o.numpy
+    expect([fact(masked, 'Mean'), fact(masked, 'Spread'), masked.notes.join()]).toEqual(['10', '0', '2 masked values are left out.'])
+    expect(fact(hidden, 'Min')).toBeUndefined()
+    expect(fact(maskflag, 'True')).toBe('1 of 2')
+    expect(matrix.warnings).toEqual(['2 NaN'])
+  })
+  it('sparse and complex ones say what they hold', () => {
+    const { vastsparse, csr, emb, embw, cgrad } = o.torch
+    expect(fact(vastsparse, 'Memory')).toBe('20 B')
+    expect(fact(csr, 'Memory')).toMatch(/^\d+ B$/)
+    expect(fact(emb, 'Gradient size')).toBe('2.828')
+    expect(fact(embw, 'Gradients')).toBe('on, size 2.828')
+    expect(fact(cgrad, 'Gradients')).toBe('on, size 10')
+  })
+  it('missing values of a sampled table are of the whole table', () => {
+    const c = o.pandas.huge.columns![0]
+    expect(Number(c.missing) / 2_100_000).toBeCloseTo(1, 1)
+    expect(o.pandas.huge.notes.join()).toContain('missing values are from a sample')
+  })
   it('a value that misbehaves hides nothing else', () => {
     expect(Object.keys(o.bad).sort()).toEqual(['a', 'bad', 'slow'])
     expect(o.bad.bad.facts.length + o.bad.bad.notes.length).toBeGreaterThan(0)
@@ -126,8 +157,27 @@ describe.skipIf(!existsSync(ml) || !existsSync(bridgePython))('through a real ke
     const vars = await bridge.request<{ variables: Array<{ name: string; preview: string }> }>('inspect_variables', {}, 's')
     expect(vars.variables.find((v) => v.name === 'seen')!.preview).not.toMatch(/tundra|\bout\b|\bd\b'/)
   }, 60_000)
+  it('a failed run and a late import are blamed on nobody', async () => {
+    await run('held = np.ones(30_000_000)\nraise ValueError')
+    expect(Math.abs(((await run('y = 1')).memory as { ram: number }).ram)).toBeLessThan(60e6)
+  }, 60_000)
+  it('a run is timed from when it starts, and a question in between is not its time', async () => {
+    const slow = bridge.request('variable_details', { names: ['x', 'm', 'y'] }, 's')
+    const r = await run('z = 1')
+    await slow
+    expect(r.durationMs).toBeLessThan(400)
+  }, 60_000)
+  it('a restart answers those who wait', async () => {
+    const t = Date.now()
+    const asked = bridge.request('variable_details', { names: ['y'] }, 's').catch((e: Error) => e.message)
+    await bridge.request('restart_kernel', {}, 's', 60_000)
+    await asked
+    expect(Date.now() - t).toBeLessThan(15_000)
+    expect((await run('1')).status).toBe('ok')
+    await run('import numpy as np')
+  }, 60_000)
   it('answers about values, and not while a cell runs', async () => {
-    await run('m = np.array([1.0, np.nan])')
+    await run('import numpy as np\nm = np.array([1.0, np.nan])')
     const r = await bridge.request<{ details: Detail[] }>('variable_details', { names: ['m', 'nope'] }, 's')
     expect(r.details.map((d) => [d.name, d.warnings])).toEqual([['m', ['1 NaN']]])
     expect(await bridge.request('kernel_memory', {}, 's')).toMatchObject({ devices: [] })

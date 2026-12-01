@@ -61,6 +61,11 @@ describe.skipIf(!existsSync(python))('a kernel on another machine', () => {
     expect(o).toMatchObject({ alive: false, deleted: 1, leak: false })
     expect(r.stderr).not.toContain('SECRETKEY')
   }, 45_000)
+  it('memory is told of the right cell, and a restart ends every question', () => {
+    const r = spawnSync(python, ['tests/fixtures/memory_check.py', 'resources/python'], { encoding: 'utf8', timeout: 20_000 })
+    expect(r.status, r.stderr).toBe(0)
+    expect(JSON.parse(r.stdout.trim().split('\n').at(-1)!)).toEqual({ memory: [{ ram: 50, vram: 0 }, { ram: 10, vram: 0 }], ended: [[], { matches: [], cursorStart: 1, cursorEnd: 1 }] })
+  }, 25_000)
   it('is not left running when the app quits while it is made', () => {
     const r = spawnSync(python, ['tests/fixtures/start_stop_check.py', 'resources/python'], { encoding: 'utf8', timeout: 20_000 })
     expect(r.status, r.stderr).toBe(0)

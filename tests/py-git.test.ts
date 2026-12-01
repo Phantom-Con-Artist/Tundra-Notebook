@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { execFileSync } from 'child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { NotebookStore } from '../src/main/notebookStore'
@@ -73,6 +73,11 @@ describe('the .nb.py', () => {
     expect(hasConflictMarks('a\n<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> b\n')).toBe(true)
     expect(hasConflictMarks('# <<<<<<< HEAD\n# =======\n# >>>>>>> b\n')).toBe(false)
     expect(hasConflictMarks('x = 1\n=======\n')).toBe(false)
+    expect(hasConflictMarks('<<<<<<< a\r\nx\r\n=======\r\ny\r\n>>>>>>> b\r\n')).toBe(true)
+    expect(hasConflictMarks('=======\n<<<<<<< a\n>>>>>>> b')).toBe(false)
+    const t = Date.now()
+    expect(hasConflictMarks('<<<<<<< a\n'.repeat(20_000) + '=======\n'.repeat(20_000))).toBe(false)
+    expect(Date.now() - t).toBeLessThan(500)
   })
   it('cannot hide a module the notebook imports', () => expect(copyPath('/a/torch.ipynb')).toBe('/a/torch.nb.py'))
   it('an engine that stopped is started again', async () => {
@@ -99,7 +104,7 @@ describe('the .nb.py in git', () => {
     await copy.sync(nb(), raw([['a', 'x = 1'], ['b', 'y = 2']]))
     expect(sh('status', '--porcelain')).toBe('')
     const s = await git.status(nb(), raw([['a', 'x = 1'], ['b', 'y = 2']]), dir)
-    expect(s).toMatchObject({ tracked: true, changes: [], otherChanges: false, outside: null, file: 'n.nb.py', replaces: null })
+    expect(s).toMatchObject({ tracked: true, changes: [], otherChanges: false, outside: null, file: 'n.nb.py', path: 'n.nb.py', replaces: null })
     expect((await git.log(nb())).map((x) => x.hash)).toEqual([c.hash])
     expect(JSON.parse(await git.show(nb(), c.hash)).cells.map((x: { id: string }) => x.id)).toEqual(['a', 'b'])
     expect(sh('blame', '-s', 'n.nb.py')).toContain('y = 2')
@@ -283,6 +288,14 @@ describe('taking cells back', () => {
     const [t] = store.cellsFrom(await copy.read('# %% [markdown] {"id":"a"}\n# text\n'))
     expect(t).toMatchObject({ outputs: [], execution_count: null })
   })
+  it('what another copy says of runs is not believed here', async () => {
+    const store = new NotebookStore({ autosaveDelayMs: 0 })
+    writeFileSync(nb(), raw([['a', 'x', { metadata: { tundra: { run: { codeHash: 'mine', ranAt: 'now' } } } }]]))
+    await store.openFile(nb())
+    const [a, n] = store.cellsFrom(raw([['a', 'x', { metadata: { tundra: { run: { codeHash: 'theirs', ranAt: 'then' }, pinned: true } } }], ['n', 'y', { metadata: { tundra: { run: { codeHash: 'theirs', ranAt: 'then' }, durationMs: 4, pinned: true } } }]]))
+    expect(a.metadata.tundra).toMatchObject({ run: { codeHash: 'mine' }, pinned: true })
+    expect(n.metadata.tundra).toEqual({ pinned: true })
+  })
   it('keeps output where the code is the same, and takes new tags', async () => {
     const store = new NotebookStore({ autosaveDelayMs: 0 })
     writeFileSync(nb(), raw([['a', 'x = 1', { metadata: { tags: ['old'], tundra: { lastRunAt: 'then' } } }], ['b', 'y = 2']]))
@@ -342,6 +355,45 @@ describe('the vault and the .nb.py', () => {
     expect((await t.g.log(to)).map((c) => c.message)).toEqual(['moved', 'first'])
     expect(JSON.parse(await t.g.show(to, (await t.g.log(to))[1].hash)).cells[0].id).toBe('a')
     t.done()
+  })
+  it('a lone one is not renamed onto a notebook it does not belong to', async () => {
+    const t = setup()
+    const lone = join(dir, 'lone.nb.py')
+    writeFileSync(lone, '# %% {"id":"a"}\nx\n')
+    await expect(t.vault.rename(lone, 'n')).rejects.toThrow('already exists')
+    expect(existsSync(lone)).toBe(true)
+    t.done()
+  })
+  it('moving never overwrites, through a link or otherwise', async () => {
+    const t = setup()
+    mkdirSync(join(dir, 'b'))
+    writeFileSync(join(dir, 'b/real.ipynb'), raw([['a', '1']]))
+    writeFileSync(join(dir, 'b/real.nb.py'), 'precious')
+    symlinkSync(join(dir, 'b/real.ipynb'), join(dir, 'link.ipynb'))
+    writeFileSync(join(dir, 'link.nb.py'), 'other')
+    await t.own.move(join(dir, 'link.ipynb'), join(dir, 'new.ipynb')).catch(() => {})
+    writeFileSync(join(dir, 'src.nb.py'), 'moved')
+    await expect(t.own.move(join(dir, 'src.ipynb'), join(dir, 'b/real.ipynb'))).rejects.toThrow('already exists')
+    expect(readFileSync(join(dir, 'b/real.nb.py'), 'utf8')).toBe('precious')
+    expect(readFileSync(join(dir, 'src.nb.py'), 'utf8')).toBe('moved')
+    t.done()
+  })
+  it('is still known after a rename inside a linked folder', async () => {
+    mkdirSync(join(dir, 'real'))
+    symlinkSync(join(dir, 'real'), join(dir, 'via'))
+    const [from, to] = [join(dir, 'via/x.ipynb'), join(dir, 'via/y.ipynb')]
+    writeFileSync(from, raw([['a', '1']]))
+    await copy.write(from, await copy.render(raw([['a', '1']])))
+    renameSync(from, to)
+    expect(await copy.move(from, to)).toBe(true)
+    expect((await copy.state(to, await copy.render(raw([['a', '2']])))).kind).toBe('mine')
+    expect(copy.earlier(join(dir, 'real/y.nb.py'))).toEqual([join(dir, 'real/x.nb.py')])
+  })
+  it('a commit that fails leaves no new file behind', async () => {
+    await git.init(dir)
+    writeFileSync(join(dir, '.gitconfig'), '[user]\n useConfigOnly = true\n[init]\n defaultBranch = main\n')
+    await expect(git.commit(nb(), raw([['a', 'x']]), 'm')).rejects.toThrow()
+    expect(existsSync(py())).toBe(false)
   })
   it('never renames over another one', async () => {
     const t = setup()

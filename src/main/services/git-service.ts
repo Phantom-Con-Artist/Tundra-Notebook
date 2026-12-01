@@ -68,7 +68,7 @@ export class GitService {
   constructor(private readonly copy: PyCopy | null = null) {}
 
   async status(filePath: string, raw: string, vaultRoot: string): Promise<GitStatus> {
-    const none: GitStatus = { available: true, file: '', replaces: null, outside: null, root: null, initAt: null, branch: '', tracked: false, changes: [], otherChanges: false, blocked: null }
+    const none: GitStatus = { available: true, file: '', path: '', replaces: null, outside: null, root: null, initAt: null, branch: '', tracked: false, changes: [], otherChanges: false, blocked: null }
     let place: Place | null
     try {
       place = await this.place(filePath)
@@ -94,6 +94,7 @@ export class GitService {
       ...none,
       root: place.root,
       file: basename(next.path),
+      path: next.path,
       replaces: base && next.kind === 'py' && base.path !== next.path ? basename(base.path) : null,
       branch: await this.branch(place.root),
       tracked: base !== null,
@@ -160,14 +161,18 @@ export class GitService {
   /** One notebook, on top of the last commit. Nothing else that is staged moves. */
   private queue: Promise<unknown> = Promise.resolve()
 
-  /** One at a time: two commits on one branch would race for its tip. */
+  /** One change at a time, commits and branches alike: each moves the tip, the index or the files. */
+  exclusive<T>(task: () => Promise<T>): Promise<T> {
+    const mine = this.queue.then(task)
+    this.queue = mine.catch(() => {})
+    return mine
+  }
+
   commit(filePath: string, raw: string, message: string): Promise<GitCommit> {
     // eslint-disable-next-line no-control-regex
     const clean = message.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim()
     if (!clean) return Promise.reject(new Error('Write a message for this commit.'))
-    const next = this.queue.then(() => this.commitNow(filePath, raw, clean))
-    this.queue = next.catch(() => {})
-    return next
+    return this.exclusive(() => this.commitNow(filePath, raw, clean))
   }
 
   private async commitNow(filePath: string, raw: string, message: string): Promise<GitCommit> {
@@ -214,10 +219,11 @@ export class GitService {
     if (head && tree === (await this.git(root, ['rev-parse', `${head}^{tree}`])).trim()) {
       throw new Error('There is nothing to commit. Only code and text are kept, not outputs.')
     }
-    if (next.kind === 'py') await this.copy!.write(filePath, next.content)
     const commit = (
       await this.git(root, ['commit-tree', tree, ...(head ? ['-p', head] : [])], { input: message.trim() + '\n' })
     ).trim()
+    // Only now, when nothing about the commit itself can fail any more
+    if (next.kind === 'py') await this.copy!.write(filePath, next.content)
     // Fails if the branch moved meanwhile, so nobody's commit is lost
     await this.git(root, ['update-ref', '-m', `commit: ${message.trim().split('\n')[0]}`, ref, commit, head ?? ''])
     await this.git(root, ['update-index', '--add', '--cacheinfo', `${mode},${blob},${path}`]).then(() => (drop.length ? this.git(root, ['update-index', '--force-remove', '--', ...drop]) : '')).catch(() => {
@@ -239,6 +245,13 @@ export class GitService {
       throw err
     }
     const root = await fs.realpath(top)
+    // A repository can claim any folder as its own. It is only believed about the one it is in
+    const common = (await this.git(dir, ['rev-parse', '--git-common-dir'])).trim()
+    const claimed = (await this.git(dir, ['config', '--get-all', 'core.worktree']).catch(() => '')).trim()
+    if (claimed) {
+      const home = await fs.realpath(isAbsolute(common) ? common : join(dir, common))
+      if (home !== join(root, '.git')) throw new Error('This repository claims a folder outside its own, so Tundra does not use it.')
+    }
     const rel = relative(root, real)
     // A repository can claim a working folder elsewhere
     if (!rel || rel.startsWith('..') || isAbsolute(rel)) return null
@@ -273,6 +286,9 @@ export class GitService {
     if (/[\r\n]/.test(line)) return
     const file = (await this.git(place.root, ['rev-parse', '--git-path', 'info/exclude'])).trim()
     const path = isAbsolute(file) ? file : join(place.root, file)
+    // A repository can make it, or its folder, a link to a file that is none of its own
+    const [there, folder] = await Promise.all([path, dirname(path)].map((p) => fs.lstat(p).catch(() => null)))
+    if ((there && !there.isFile()) || (folder && !folder.isDirectory())) return
     const now = await fs.readFile(path, 'utf8').catch(() => '')
     if (now.split(/\r?\n/).includes(line)) return
     await fs.mkdir(dirname(path), { recursive: true })

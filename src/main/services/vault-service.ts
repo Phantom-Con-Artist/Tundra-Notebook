@@ -133,6 +133,7 @@ export class VaultService {
       }
     }
     await Promise.all(Array.from({ length: READ_AT_ONCE }, worker))
+    for (const path of this.cache.keys()) if (!all.has(path)) this.cache.delete(path)
     notebooks.sort((a, b) => b.modifiedAt - a.modifiedAt || a.path.localeCompare(b.path))
     return { root, rootExists, notebooks, drafts: this.drafts(), truncated }
   }
@@ -169,10 +170,12 @@ export class VaultService {
     const target = join(dirname(path), lone ? copyPath(this.fileName(name)) : this.fileName(name))
     if (target === path) return path
     // On case-insensitive disks, changing only the case finds the file itself
-    const [from, to] = await Promise.all([fs.stat(path), fs.stat(target).catch(() => null)])
+    const [from, to] = await Promise.all([fs.stat(path), fs.lstat(target).catch(() => null)])
     if (to && !(to.dev === from.dev && to.ino === from.ino)) {
       throw new Error(`A notebook named "${name.trim()}" already exists here.`)
     }
+    // A lone one would become the copy of whatever notebook has that name
+    if (lone && (await fs.lstat(join(dirname(path), this.fileName(name))).catch(() => null))) throw new Error(`A notebook named "${name.trim()}" already exists here.`)
     // Its Python copy goes along, and must not replace another
     const [copy, other] = lone ? [] : await Promise.all([fs.lstat(copyPath(path)).catch(() => null), fs.lstat(copyPath(target)).catch(() => null)])
     if (other && !(copy && other.dev === copy.dev && other.ino === copy.ino)) {
@@ -292,7 +295,10 @@ export class VaultService {
     if (root === null) return true
     for (let d = dir; ; d = dirname(d)) {
       const real = await fs.realpath(d).catch(() => null)
-      if (real === null) continue
+      if (real === null) {
+        if (dirname(d) === d) return false
+        continue
+      }
       const rel = relative(root, real)
       return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
     }

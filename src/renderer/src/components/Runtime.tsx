@@ -136,7 +136,7 @@ export function RuntimePanel() {
     return (
       <>
         <p className="meta dock-lead">This notebook runs on {session.remote}. It is asked between cells; there is no live graph.</p>
-        {alive && <KernelHolds sessionId={session.sessionId} />}
+        {alive && <KernelHolds key={session.sessionId} sessionId={session.sessionId} />}
       </>
     )
   }
@@ -149,7 +149,7 @@ export function RuntimePanel() {
       </p>
       {measuresFor(last).map((m) => <Chart key={m.id} measure={m} samples={samples} />)}
       {!last.gpuName && <p className="meta">No GPU was found.</p>}
-      <KernelHolds sessionId={session.sessionId} />
+      <KernelHolds key={session.sessionId} sessionId={session.sessionId} />
     </>
   )
 }

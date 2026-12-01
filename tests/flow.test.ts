@@ -120,6 +120,30 @@ describe('the layout of a band', () => {
   it('one line for each pair, however many names', () => expect(layoutBand(cells(2), [link('c0', 'c1', ['a', 'b'])], 360).edges).toHaveLength(1))
 })
 
+describe('odd notebooks', () => {
+  it('lines that go up are told apart too, and a heading of only marks is none', () => {
+    expect(new Set(lanes([{ from: 3, to: 0 }, { from: 0, to: 3 }, { from: 1, to: 2 }], 5)).size).toBe(3)
+    expect(buildFlow([md('h', '# One'), code('a'), md('x', '# **'), code('b')], seq([])).bands.map((b) => b.title)).toEqual(['One'])
+  })
+  it('a line that goes up, as for a moment after a move, is not drawn', () => {
+    expect(buildFlow([code('a'), code('b')], seq([link('b', 'a')])).links).toEqual([])
+  })
+  it('cells never leave the width to the left, however narrow', () => {
+    const cells = Array.from({ length: 14 }, (_, i) => ({ id: `c${i}`, number: i + 1, label: '', role: 'work' as const, makes: [] }))
+    const links = cells.flatMap((_, i) => cells.slice(i + 1).map((c) => link(`c${i}`, c.id)))
+    for (const width of [60, 90, 120, 200]) for (const n of layoutBand(cells, links, width).nodes) expect(n.x, String(width)).toBeGreaterThanOrEqual(-0.5)
+  })
+  it('imports and roles survive comprehensions, matches and plain docstrings', async () => {
+    expect((await facts('import re\nx = [re for re in y]')).imports).toEqual(['re'])
+    expect((await facts('import x\nmatch v:\n    case x:\n        pass')).imports).toEqual([])
+    expect((await facts('"""doc"""\nd.update(o)')).role).not.toBe('setup')
+    expect((await facts('"""doc"""')).role).not.toBe('setup')
+    expect((await facts('class M(AutoModel.from_pretrained("x")):\n    pass')).role).toBe('define')
+    expect((await facts('m = f(AutoModel.from_pretrained("x"))')).role).toBe('model')
+    expect((await facts('async for x in y:\n    print(x)')).role).toBe('show')
+  })
+})
+
 describe('lines in the margin', () => {
   it('have a lane each while there are lanes, short ones innermost', () => {
     expect(lanes([{ from: 0, to: 3 }, { from: 0, to: 1 }, { from: 1, to: 2 }, { from: 0, to: 2 }], 5)).toEqual([2, 0, 0, 1])

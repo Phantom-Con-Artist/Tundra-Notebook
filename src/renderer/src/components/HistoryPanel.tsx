@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CellVersion, DeletedCell } from '@shared/history'
 import * as act from '@renderer/lib/actions'
 import { duration } from '@renderer/lib/format'
@@ -33,10 +33,12 @@ export function HistoryPanel() {
   const [pair, setPair] = useState<[CellVersion, CellVersion] | null>(null)
   const [show, setShow] = useState<string | null>(null)
 
+  const latest = useRef(0)
   const refresh = useCallback(async (live: () => boolean = () => true) => {
+    const mine = ++latest.current
     const [v, d] = await Promise.all([id ? window.tundra.cellVersions(id) : [], window.tundra.deletedCells()])
     // Answers about a cell that is no longer selected say nothing here
-    if (!live()) return
+    if (!live() || mine !== latest.current || useUiStore.getState().selectedId !== id) return
     setVersions(v)
     setDeleted(d)
   }, [id])
@@ -55,7 +57,7 @@ export function HistoryPanel() {
     }
   }, [refresh, runs, count, docId, cell?.source])
 
-  const then = (work: Promise<unknown>): void => void act.guard(work).then(() => refresh())
+  const then = (work: Promise<unknown>): void => void act.guard(work).then(() => refresh()).catch(() => {})
   const now = cell?.source ?? ''
   if (pair && id) return <CompareRuns cellId={id} before={pair[0]} after={pair[1]} close={() => setPair(null)} />
   const isRun = (v: CellVersion): boolean => v.kind === 'run' && v.status !== 'running'

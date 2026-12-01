@@ -34,7 +34,9 @@ function Share({ rows }: { rows: PackageRow[] }) {
 
 function CellLinks({ ids }: { ids: string[] }) {
   const order = useNotebookStore((s) => s.doc?.cells)
-  return ids.slice(0, 6).map((id, i) => (
+  // What was read of the code may be a moment older than the cells
+  const here = ids.filter((id) => order?.some((c) => c.id === id))
+  return here.slice(0, 6).map((id, i) => (
     <span key={id}>
       {i > 0 && ', '}
       <button type="button" className="link" onClick={() => useUiStore.getState().select(id)}>cell {(order?.findIndex((c) => c.id === id) ?? -1) + 1}</button>
@@ -77,10 +79,13 @@ export function Packages() {
   const work = async (label: string, job: Promise<{ ok: boolean; output: string }>): Promise<void> => {
     setBusy(label)
     setLog('')
+    const of = python
     const res = await guard(job)
+    setBusy('')
+    // Nothing of it is said about another environment
+    if (current.current !== of) return
     if (res && !res.ok) setLog(res.output)
     if (res?.ok) setQuery('')
-    setBusy('')
     await refresh()
   }
   const install = (names: string[]): void => {

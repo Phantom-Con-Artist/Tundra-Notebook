@@ -128,6 +128,33 @@ const mcpServer = new TundraMcpServer(sessions, coordinator, uvManager, (id) => 
   desk
 )
 const agentChat = new AgentChat()
+/** The .nb.py follows a notebook a moment after it is saved. */
+const followers = new Map<string, NodeJS.Timeout>()
+async function followNow(sessionId: string): Promise<void> {
+  const timer = followers.get(sessionId)
+  if (!timer) return
+  clearTimeout(timer)
+  followers.delete(sessionId)
+  const store = sessions.getSession(sessionId)?.store
+  const doc = store?.getDocument()
+  if (store && doc?.filePath && !doc.dirty) await pyCopy.sync(doc.filePath, store.serializeDocument()).catch(() => {})
+}
+/** One at a time, so what was decided last is what the file holds. */
+let urlWrites: Promise<unknown> = Promise.resolve()
+let agentStarting = false
+let quitting = false
+function writeMcpUrl(which: () => string | null | undefined): Promise<void> {
+  const write = urlWrites.then(async () => {
+    const url = which()
+    if (url) await fs.writeFile(MCP_URL_FILE, url, { mode: 0o600 })
+  })
+  urlWrites = write.catch(() => {})
+  return write
+}
+/** An agent in Ask mode may be about to read the file; it must not find the address that edits. */
+function saveMcpUrl(): Promise<void> {
+  return writeMcpUrl(() => (agentChat.running || agentStarting || quitting ? null : mcpServer.urlFor('edit'))).catch(() => {})
+}
 /** Where agents that were connected through their own settings find this run of the app. */
 const MCP_URL_FILE = join(homedir(), '.tundra-notebook', 'mcp-url')
 
@@ -337,6 +364,7 @@ function registerIpc(): void {
   ipcMain.handle('session:close', async (_e, sessionId: unknown) => {
     const validId = parseOrThrow(SessionIdSchema, sessionId, 'session:close')
     const draftId = sessions.getSession(validId)?.store.getDocument().id
+    await followNow(validId)
     await coordinator.stopKernel(validId).catch(() => {})
     const closed = sessions.closeSession(validId)
     // Closing is a decision: the UI has already offered to save
@@ -401,17 +429,11 @@ function registerIpc(): void {
   })
   ipcMain.handle('git:drop-aside', (_e, hash: unknown) => desk.dropAside(active(), parseOrThrow(CommitHashSchema, hash, 'git:drop-aside')))
   // The .nb.py follows the notebook once it is saved
-  const followers = new Map<string, NodeJS.Timeout>()
   sessions.on('session_document_changed', ({ sessionId, doc }: { sessionId: string; doc: NotebookDocument }) => {
     const path = doc.filePath
     if (!path || doc.dirty) return
     clearTimeout(followers.get(sessionId))
-    followers.set(sessionId, setTimeout(() => {
-      followers.delete(sessionId)
-      const store = sessions.getSession(sessionId)?.store
-      const now = store?.getDocument()
-      if (store && now?.filePath === path && !now.dirty) void pyCopy.sync(path, store.serializeDocument()).catch(() => {})
-    }, 300))
+    followers.set(sessionId, setTimeout(() => void followNow(sessionId), 300))
   })
 
   // Export
@@ -481,26 +503,37 @@ function registerIpc(): void {
     if (a.sessionId === sessions.getActiveSessionId()) sendToRenderer('agent:activity', a)
   })
   mcpServer.on('change', (c) => sendToRenderer('agent:change', c))
-  agentChat.on('event', (event) => sendToRenderer('agent:event', event))
+  agentChat.on('event', (event) => {
+    sendToRenderer('agent:event', event)
+    // Others that connect later get the full set again
+    if (event.type === 'finished') void saveMcpUrl()
+  })
   ipcMain.handle('agent:send', async (_e, payload: unknown) => {
     const send = parseOrThrow(AgentSendSchema, payload, 'agent:send')
     const binary = cliPath(send.agentId)
     const mcpUrl = mcpServer.urlFor(send.mode === 'ask' ? 'read' : 'edit')
     if (!binary) throw new Error('That agent was not found on this machine.')
     if (!mcpUrl) throw new Error('The notebook connection is off.')
-    if (agentChat.running) throw new Error('An agent is already working. Stop it first.')
+    if (agentChat.running || agentStarting) throw new Error('An agent is already working. Stop it first.')
     const doc = active().store.getDocument()
     const at = doc.cells.findIndex((c) => c.id === send.cellId)
-    await fs.writeFile(MCP_URL_FILE, mcpUrl, { mode: 0o600 })
-    agentChat.send({
-      ...send,
-      binary,
-      cwd: doc.filePath ? dirname(doc.filePath) : null,
-      proxyPath: stdioProxyPath(),
-      mcpUrl,
-      notebookName: doc.name,
-      cell: at >= 0 ? { number: at + 1, source: doc.cells[at].source } : null
-    })
+    agentStarting = true
+    try {
+      await writeMcpUrl(() => mcpUrl)
+      agentChat.send({
+        ...send,
+        binary,
+        cwd: doc.filePath ? dirname(doc.filePath) : null,
+        proxyPath: stdioProxyPath(),
+        mcpUrl,
+        notebookName: doc.name,
+        cell: at >= 0 ? { number: at + 1, source: doc.cells[at].source } : null
+      })
+    } finally {
+      agentStarting = false
+      // Only where it did not start
+      void saveMcpUrl()
+    }
   })
   ipcMain.handle('agent:cancel', (_e, runId: unknown) => agentChat.cancel(parseOrThrow(RunIdSchema, runId, 'agent:cancel')))
   ipcMain.handle('agent:load', (_e, notebookId: unknown) => persistence.getAgentThread(parseOrThrow(CellIdSchema, notebookId, 'agent:load')))
@@ -692,7 +725,9 @@ function registerIpc(): void {
     const env = await uvManager.createNotebookEnv(doc.id, validVer)
     pythons.add(env.pythonPath)
     const managedEnvDir = uvManager.getNotebookEnvDir(doc.id)
-    const current = doc.metadata.tundra
+    // Making it takes a while, and the notebook goes on
+    if (store.disposed || store.getDocument().id !== doc.id) return env
+    const current = store.getDocument().metadata.tundra
     store.updateTundraMetadata(
       {
         environment: {
@@ -731,8 +766,9 @@ function registerIpc(): void {
       'uv:install-packages'
     )
     const { store } = active()
+    const { id } = store.getDocument()
     const res = await uvManager.installPackages(trustedPython(args.pythonPath), args.packages)
-    if (res.ok) store.recordInstalledPackages(args.packages)
+    if (res.ok && !store.disposed && store.getDocument().id === id) store.recordInstalledPackages(args.packages)
     return res
   })
   ipcMain.handle('uv:uninstall-packages', (_e, pythonPath: unknown, packages: unknown) => {
@@ -840,7 +876,7 @@ function registerIpc(): void {
         lastHookedCli: validCli
       }
     })
-    void fs.writeFile(MCP_URL_FILE, mcpStatus.url, { mode: 0o600 }).catch(() => {})
+    void saveMcpUrl()
     ptyManager.launch({
       cli: program ? { id: validCli, path: program } : 'shell',
       mcpUrl: mcpStatus.url,
@@ -867,7 +903,7 @@ app.whenReady().then(async () => {
 
   const { url } = await mcpServer.start()
   await fs.mkdir(dirname(MCP_URL_FILE), { recursive: true }).catch(() => {})
-  if (url) await fs.writeFile(MCP_URL_FILE, url, { mode: 0o600 }).catch(() => {})
+  if (url) await saveMcpUrl()
 
   void uvManager.bootstrap().then(() => {
     const sess = sessions.getActiveSession()
@@ -879,12 +915,22 @@ app.whenReady().then(async () => {
   })
 })
 
-app.on('window-all-closed', async () => {
+app.on('window-all-closed', () => {
+  // On macOS the app stays, so its services must too
+  if (process.platform === 'darwin') void sessions.flushAll()
+  else app.quit()
+})
+
+/** After the last window, however the app was told to quit. */
+async function tearDown(): Promise<void> {
+  quitting = true
   await sessions.flushAll()
+  for (const id of [...followers.keys()]) await followNow(id)
   sessions.disposeAll()
   ptyManager.kill()
   agentChat.dispose()
   await forgetOutputs()
+  await urlWrites
   await fs.rm(MCP_URL_FILE, { force: true }).catch(() => {})
   await coordinator.shutdownAll()
   discipline.dispose()
@@ -892,7 +938,16 @@ app.on('window-all-closed', async () => {
   arctic.dispose()
   await mcpServer.stop()
   persistence.close()
-  if (process.platform !== 'darwin') {
-    app.quit()
-  }
+}
+let tornDown: Promise<void> | null = null
+let ended = false
+app.on('will-quit', (event) => {
+  if (ended) return
+  event.preventDefault()
+  tornDown ??= tearDown()
+    .catch(() => {})
+    .then(() => {
+      ended = true
+      app.quit()
+    })
 })

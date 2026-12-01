@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { CellRole, CellState } from '@shared/discipline'
 import type { KernelVariableInfo } from '@shared/types'
@@ -51,16 +51,27 @@ function useValues(): Map<string, KernelVariableInfo> {
   useEffect(() => {
     setValues(new Map())
   }, [session?.sessionId, session?.kernelPid])
+  const due = useRef(true)
   useEffect(() => {
-    if (!idle) return
+    due.current = true
+  }, [runs, session?.sessionId, session?.kernelPid])
+  useEffect(() => {
+    // Asking makes the kernel briefly busy, so it is asked once for each run
+    if (!idle || !due.current) return
+    due.current = false
     let live = true
-    window.tundra.inspectVariables().then((v) => live && setValues(new Map((v ?? []).map((x) => [x.name, x]))), () => {})
+    let told = false
+    window.tundra.inspectVariables().then((v) => {
+      if (!live) return
+      told = true
+      setValues(new Map((v ?? []).map((x) => [x.name, x])))
+    }, () => {})
     return () => {
       live = false
+      // An answer nobody took is asked for again
+      if (!told) due.current = true
     }
-    // Asking makes the kernel briefly busy, so its status is not a trigger
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runs, session?.sessionId, session?.kernelPid])
+  }, [idle, runs, session?.sessionId, session?.kernelPid])
   return values
 }
 
@@ -93,8 +104,6 @@ interface View {
   on: string | null
   up: Set<string>
   down: Set<string>
-  hover: string | null
-  setHover: (id: string | null) => void
   group: Group | null
   lit: Set<string>
 }
@@ -102,7 +111,7 @@ interface View {
 const stateOf = (v: View, id: string): CellState => (v.old.has(id) ? 'stale' : (v.states[id]?.state ?? 'not_run'))
 const partOf = (v: View, id: string): 'this' | 'needed' | 'fed' | undefined => (id === v.on ? 'this' : v.up.has(id) ? 'needed' : v.down.has(id) ? 'fed' : undefined)
 
-function Card({ c, v, style }: { c: FlowCell; v: View; style: React.CSSProperties }) {
+function Card({ c, v, style, setHover }: { c: FlowCell; v: View; style: React.CSSProperties; setHover: (id: string | null) => void }) {
   const role = ROLES[c.role]
   const part = partOf(v, c.id)
   const state = stateOf(v, c.id)
@@ -120,10 +129,10 @@ function Card({ c, v, style }: { c: FlowCell; v: View; style: React.CSSPropertie
       aria-label={`cell ${c.number}, ${role.name}, ${state.replace('_', ' ')}: ${c.label}`}
       style={style}
       onClick={() => jump(c.id)}
-      onPointerEnter={() => v.setHover(c.id)}
-      onPointerLeave={() => v.setHover(null)}
-      onFocus={() => v.setHover(c.id)}
-      onBlur={() => v.setHover(null)}
+      onPointerEnter={() => setHover(c.id)}
+      onPointerLeave={() => setHover(null)}
+      onFocus={() => setHover(c.id)}
+      onBlur={() => setHover(null)}
     >
       <span className="flow-top">
         <Ring state={state} />
@@ -136,10 +145,10 @@ function Card({ c, v, style }: { c: FlowCell; v: View; style: React.CSSPropertie
   )
 }
 
-function Lines({ lines, v, width, height }: { lines: Line[]; v: View; width: number; height: number }) {
-  const focus = v.hover ?? v.on
+function Lines({ lines, v, hover, width, height }: { lines: Line[]; v: View; hover: string | null; width: number; height: number }) {
+  const focus = hover ?? v.on
   const near = (l: Line): boolean => {
-    if (v.hover) return l.from === v.hover || l.to === v.hover
+    if (hover) return l.from === hover || l.to === hover
     return v.on !== null && (l.from === v.on || l.to === v.on || (v.up.has(l.from) && (v.up.has(l.to) || l.to === v.on)) || ((v.down.has(l.from) || l.from === v.on) && v.down.has(l.to)))
   }
   const sorted = [...lines].sort((a, b) => Number(near(a)) - Number(near(b)))
@@ -149,7 +158,7 @@ function Lines({ lines, v, width, height }: { lines: Line[]; v: View; width: num
       {sorted.map((l) => {
         const close = near(l)
         const label = focus !== null && (l.from === focus || l.to === focus)
-        const drift = close && !v.hover && lights < MAX_LIGHTS && ++lights > 0
+        const drift = close && !hover && lights < MAX_LIGHTS && ++lights > 0
         return (
           <g key={`${l.from}-${l.to}`} data-status={l.status} data-near={close || undefined} data-dim={(focus !== null && !close) || undefined}>
             <path d={l.d} />
@@ -168,7 +177,9 @@ function Lines({ lines, v, width, height }: { lines: Line[]; v: View; width: num
   )
 }
 
-function BandView({ band, index, flow, open, toggle, width, v }: { band: Band; index: number; flow: Flow; open: boolean; toggle: () => void; width: number; v: View }) {
+const BandView = memo(function BandView({ band, index, flow, open, toggle, width, v }: { band: Band; index: number; flow: Flow; open: boolean; toggle: (b: Band) => void; width: number; v: View }) {
+  // Here and not above, so a pointer passing over draws one band again and not all
+  const [hover, setHover] = useState<string | null>(null)
   const [notes, setNotes] = useState(false)
   const all = useMemo(() => [...band.cells, ...band.loose].sort((a, b) => a.number - b.number), [band])
   const placed = useMemo(() => (open && width > 0 ? layoutBand(band.cells, flow.links, width) : null), [band, flow.links, open, width])
@@ -179,8 +190,9 @@ function BandView({ band, index, flow, open, toggle, width, v }: { band: Band; i
   const title = band.title || (flow.bands.length === 1 ? 'Notebook' : 'Start')
   return (
     <section className="flow-band" data-band={index} data-open={open || undefined} data-dim={(v.on !== null && related === 0) || undefined} aria-label={title}>
-      <button type="button" className="flow-head" aria-expanded={open} onClick={toggle}>
+      <button type="button" className="flow-head" aria-expanded={open} onClick={() => toggle(band)}>
         <Ring state={worst} />
+        <span className="sr">{worst.replace('_', ' ')}, </span>
         <span className="flow-title">{title}</span>
         {related > 0 && !open && <span className="meta">{related} related</span>}
         <span className="flow-ticks" aria-hidden="true">
@@ -203,8 +215,8 @@ function BandView({ band, index, flow, open, toggle, width, v }: { band: Band; i
         <div className="flow-body">
           {placed && placed.nodes.length > 0 && (
             <div className="flow-stage" style={{ height: placed.height }}>
-              <Lines lines={placed.edges} v={v} width={width} height={placed.height} />
-              {placed.nodes.map((n) => <Card key={n.id} c={byId.get(n.id)!} v={v} style={{ transform: `translate(${n.x}px, ${n.y}px)`, width: n.w, height: n.h }} />)}
+              <Lines lines={placed.edges} v={v} hover={hover} width={width} height={placed.height} />
+              {placed.nodes.map((n) => <Card key={n.id} c={byId.get(n.id)!} v={v} setHover={setHover} style={{ transform: `translate(${n.x}px, ${n.y}px)`, width: n.w, height: n.h }} />)}
             </div>
           )}
           {(band.loose.length > 0 || band.notes.length > 0 || band.empty > 0) && (
@@ -213,7 +225,7 @@ function BandView({ band, index, flow, open, toggle, width, v }: { band: Band; i
                 <>
                   <span className="meta">On their own</span>
                   {band.loose.map((c) => (
-                    <button key={c.id} type="button" className="flow-chip" data-flow={c.id} data-group={ROLES[c.role].group} data-part={partOf(v, c.id)} title={c.label} aria-label={`cell ${c.number}, ${ROLES[c.role].name}: ${c.label}`} onClick={() => jump(c.id)}>
+                    <button key={c.id} type="button" className="flow-chip" data-flow={c.id} data-group={ROLES[c.role].group} data-part={partOf(v, c.id)} title={c.label} aria-current={partOf(v, c.id) === 'this' || undefined} aria-label={`cell ${c.number}, ${ROLES[c.role].name}, ${stateOf(v, c.id).replace('_', ' ')}: ${c.label}`} onClick={() => jump(c.id)}>
                       <Ring state={stateOf(v, c.id)} />
                       {c.number}
                       <span aria-hidden="true">{ROLES[c.role].sign}</span>
@@ -238,7 +250,7 @@ function BandView({ band, index, flow, open, toggle, width, v }: { band: Band; i
       )}
     </section>
   )
-}
+})
 
 /** Values that pass between bands, as lines in the margin. */
 function Trunk({ flow, v, at }: { flow: Flow; v: View; at: number[] }) {
@@ -302,13 +314,11 @@ export function FlowPanel({ open = 'auto' }: { open?: 'auto' | 'all' | 'folded' 
   const flow = useMemo(() => buildFlow(sources, sequence), [sources, sequence])
   const values = useValues()
   const lit = useHandovers(states, notebook)
-  const [hover, setHover] = useState<string | null>(null)
   const [group, setGroup] = useState<Group | null>(null)
   const [chosen, setChosen] = useState<Record<string, boolean>>({})
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   const [at, setAt] = useState<number[]>([])
-  useEffect(() => setChosen({}), [notebook])
 
   const cells = useMemo(() => new Map(flow.bands.flatMap((b) => [...b.cells, ...b.loose].map((c) => [c.id, c] as const))), [flow])
   const on = selected !== null && cells.has(selected) ? selected : null
@@ -316,9 +326,18 @@ export function FlowPanel({ open = 'auto' }: { open?: 'auto' | 'all' | 'folded' 
   const up = useMemo(() => (on ? upstream(pruned, on) : new Set<string>()), [pruned, on])
   const down = useMemo(() => (on ? downstream(pruned, on) : new Set<string>()), [pruned, on])
   const old = useMemo(() => new Set(oldMap.keys()), [oldMap])
-  const v: View = { states, old, on, up, down, hover, setHover, group, lit }
+  const present = new Set([...cells.values()].map((c) => ROLES[c.role].group))
+  // A filter whose cells are gone has no button left to take it off
+  const shownGroup = group && present.has(group) ? group : null
+  const v = useMemo<View>(() => ({ states, old, on, up, down, group: shownGroup, lit }), [states, old, on, up, down, shownGroup, lit])
 
-  const isOpen = (b: Band): boolean => chosen[b.id] ?? (open !== 'auto' ? open === 'all' : cells.size <= ALL_OPEN || [...b.cells, ...b.loose].some((c) => c.id === on))
+  const isOpen = (b: Band): boolean => (Object.hasOwn(chosen, b.id) ? chosen[b.id] : undefined) ?? (open !== 'auto' ? open === 'all' : cells.size <= ALL_OPEN || [...b.cells, ...b.loose].some((c) => c.id === on))
+  const now = useRef(isOpen)
+  now.current = isOpen
+  const toggle = useCallback((b: Band) => {
+    const next = !now.current(b)
+    setChosen((c) => ({ ...c, [b.id]: next }))
+  }, [])
   const openKey = flow.bands.map(isOpen).join()
 
   useLayoutEffect(() => {
@@ -342,14 +361,13 @@ export function FlowPanel({ open = 'auto' }: { open?: 'auto' | 'all' | 'folded' 
 
   if (!flow.bands.length) return <p className="meta">Code cells appear here as a picture of what flows from one to another.</p>
   const everyOpen = flow.bands.every(isOpen)
-  const present = new Set([...cells.values()].map((c) => ROLES[c.role].group))
   const focus = on ? cells.get(on) : undefined
   return (
-    <div className="flow" data-hover={hover !== null || undefined}>
+    <div className="flow">
       <div className="flow-tools">
         <div className="flow-legend" role="group" aria-label="What cells do">
           {GROUPS.filter(([g]) => present.has(g)).map(([g, name]) => (
-            <button key={g} type="button" className="chip" data-group={g} aria-pressed={group === g} onClick={() => setGroup(group === g ? null : g)}>
+            <button key={g} type="button" className="chip" data-group={g} aria-pressed={shownGroup === g} onClick={() => setGroup(shownGroup === g ? null : g)}>
               <i aria-hidden="true" />
               {name}
             </button>
@@ -360,10 +378,10 @@ export function FlowPanel({ open = 'auto' }: { open?: 'auto' | 'all' | 'folded' 
         )}
         <button type="button" className="chip" onClick={() => setSize('left', width > 480 ? null : 720)}>{width > 480 ? 'Narrow' : 'Widen'}</button>
       </div>
-      <div className="flow-bands" ref={box} onPointerLeave={() => setHover(null)}>
+      <div className="flow-bands" ref={box}>
         <Trunk flow={flow} v={v} at={at} />
         {flow.bands.map((b, i) => (
-          <BandView key={b.id} band={b} index={i} flow={flow} open={isOpen(b)} toggle={() => setChosen((c) => ({ ...c, [b.id]: !isOpen(b) }))} width={width} v={v} />
+          <BandView key={b.id} band={b} index={i} flow={flow} open={isOpen(b)} toggle={toggle} width={width} v={v} />
         ))}
       </div>
       <p className="meta flow-key">

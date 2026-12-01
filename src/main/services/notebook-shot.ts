@@ -40,7 +40,7 @@ export function forDrawing(doc: NotebookDocument, ids: string[], maxPages: numbe
   const byId = new Map(doc.cells.map((c) => [c.id, c]))
   const chosen: string[] = []
   let total = 0
-  for (const id of ids.slice(0, Math.ceil((maxPages * PAGE) / SMALLEST_CELL))) {
+  for (const id of [...new Set(ids)].slice(0, Math.ceil((maxPages * PAGE) / SMALLEST_CELL))) {
     const cell = byId.get(id)
     if (!cell) continue
     total += weight(cell)
@@ -110,7 +110,7 @@ async function draw(r: ShotRequest): Promise<Shot> {
       })) as { data: string }
       out.push({ png: Buffer.from(png, 'base64'), ids: p.ids })
     }
-    if (r.flow) return { pages: out.map((p) => ({ ...p, ids: p.ids.filter(Boolean) })), next, cut, scripted: [], late: layout.late }
+    if (r.flow) return { pages: out.map((p) => ({ ...p, ids: p.ids.filter(Boolean) })), next: next || null, cut: cut || null, scripted: [], late: layout.late }
     const known = new Set(r.doc.cells.map((c) => c.id))
     const seen = new Set(out.flatMap((p) => p.ids))
     return { pages: out, next: next ?? r.ids.find((id) => known.has(id) && !fit.ids.includes(id)) ?? null, cut, scripted: layout.scripted.filter((id) => seen.has(id)), late: layout.late }

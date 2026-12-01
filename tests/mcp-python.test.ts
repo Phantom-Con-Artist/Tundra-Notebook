@@ -102,6 +102,12 @@ describe('the notebook as Python, for agents', () => {
     await call('tundra_apply_python', { python: json.python.replace('# %% {"id":"b","tags":["t"]}\nprint(x)', '# %% [markdown] {"id":"b"}\n# now text'), version: json.version })
     expect(store.getCell('b')).toMatchObject({ cell_type: 'markdown', source: 'now text', outputs: [], execution_count: null })
   })
+  it('a new order is a change, however many cells moved', async () => {
+    const { json } = await call('tundra_read_python')
+    const parts = json.python.trim().split(/\n\n(?=# %%)/)
+    const r = await call('tundra_apply_python', { python: parts.reverse().join('\n\n') + '\n', version: json.version, preview: true })
+    expect(r.json.changes.filter((c) => c.kind === 'moved').length).toBeGreaterThan(0)
+  })
   it('in Ask mode only reads', async () => {
     const names = (await read.listTools()).tools.map((t) => t.name)
     expect(names).toContain('tundra_read_python')

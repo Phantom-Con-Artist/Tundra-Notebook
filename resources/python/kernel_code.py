@@ -41,10 +41,12 @@ def memory(full):
     try:
         if torch and torch.cuda.is_available() and torch.cuda.is_initialized():
             vram = 0
+            # Asking about a card nobody uses would take memory on it
+            used = [i for i in range(torch.cuda.device_count()) if torch.cuda.memory_reserved(i)] or [torch.cuda.current_device()]
             for i in range(torch.cuda.device_count()):
                 held = torch.cuda.memory_allocated(i)
                 vram += held
-                if full:
+                if full and i in used:
                     free, total = torch.cuda.mem_get_info(i)
                     devices.append({'name': torch.cuda.get_device_name(i), 'free': free, 'total': total, 'allocated': held, 'reserved': torch.cuda.memory_reserved(i)})
         elif torch and torch.backends.mps.is_available() and torch.mps.current_allocated_memory() > 0:
@@ -60,43 +62,43 @@ def memory(full):
 
 DETAIL = PROBE + r'''
 FULL = 50000000
-SAMPLE = 2000000
+SAMPLE = 1000000
 CHUNK = 4000000
 COLUMNS = 100
 ROWS = 2000000
+# Missing values are counted up to here, and sampled beyond
+COUNTED = 20000000
 
 def rows_said(shape):
     return ' × '.join(str(int(n)) for n in shape) or 'one value'
 
 def part_of(v, n):
     """
-    Places picked at random along each side, with a generator of our own. A regular step
-    would fall in with any pattern in the data. Only the picked values are copied.
+    Single places picked at random, with a generator of our own. A regular step would fall
+    in with any pattern in the data, whatever its shape. Only the picked values are copied.
     """
     if n <= FULL:
         return v, False
-    sides = len(v.shape)
-    share = (SAMPLE / n) ** (1.0 / sides)
     torch = loaded('torch')
     if torch and isinstance(v, torch.Tensor):
         gen = torch.Generator().manual_seed(0)
-        at = [torch.randint(0, s, (max(1, int(s * share)),), generator=gen).to(v.device) for s in v.shape]
-    else:
-        gen = loaded('numpy').random.default_rng(0)
-        at = [gen.integers(0, s, max(1, int(s * share))) for s in v.shape]
-    return v[tuple(x.reshape([-1 if i == k else 1 for k in range(sides)]) for i, x in enumerate(at))], True
+        return v[tuple(torch.randint(0, s, (SAMPLE,), generator=gen).to(v.device) for s in v.shape)], True
+    gen = loaded('numpy').random.default_rng(0)
+    return v[tuple(gen.integers(0, s, SAMPLE) for s in v.shape)], True
 
 def some_rows(n):
     np = loaded('numpy')
     return np.unique(np.random.default_rng(0).integers(0, n, ROWS))
 
 def pieces(v, n):
-    if n <= CHUNK or not len(v.shape) or v.shape[0] < 2:
+    """Slices along the longest side, so no step copies much at once."""
+    if n <= CHUNK or not len(v.shape):
         yield v
         return
-    per = max(1, int(v.shape[0] * CHUNK / n))
-    for i in range(0, v.shape[0], per):
-        yield v[i:i + per]
+    side = max(range(len(v.shape)), key=lambda k: v.shape[k])
+    per = max(1, int(v.shape[side] * CHUNK / n))
+    for i in range(0, v.shape[side], per):
+        yield v[(slice(None),) * side + (slice(i, i + per),)]
 
 def measure(d, v, n, lib, floating, boolean):
     """Range, mean, and what is no number. `lib` is numpy, or torch on the device the tensor is on."""
@@ -107,32 +109,47 @@ def measure(d, v, n, lib, floating, boolean):
     for s in part.shape:
         size *= int(s)
     if boolean:
-        yes = sum(int(p.sum()) for p in pieces(part, size))
+        whole = [p.compressed() if hasattr(p, 'compressed') else p for p in pieces(part, size)]
+        yes = sum(int(p.sum()) for p in whole)
+        size = sum(int(p.numel() if hasattr(p, 'numel') else p.size) for p in whole)
         d['facts'].append(['True', '%d of %d' % (yes, size)])
     else:
         nan = inf = good = 0
         lo = hi = None
-        total = squares = 0.0
+        mean = away = 0.0
         for p in pieces(part, size):
+            if hasattr(p, 'compressed'):
+                p = p.compressed()
             if floating:
                 bad = lib.isnan(p)
                 nan += int(bad.sum())
                 endless = lib.isinf(p)
                 inf += int(endless.sum())
                 p = p[~(bad | endless)]
-                if not int(p.shape[0] if len(p.shape) else 1):
-                    continue
-            p = p.double() if hasattr(p, 'double') else p.astype('float64')
+            if not int(p.numel() if hasattr(p, 'numel') else p.size):
+                continue
+            if hasattr(p, 'double'):
+                # Apple GPUs have no double
+                p = p.float() if p.device.type == 'mps' else p.double()
+            else:
+                p = p.astype('float64')
             count = int(p.numel() if hasattr(p, 'numel') else p.size)
             a, b = float(p.min()), float(p.max())
             lo = a if lo is None else min(lo, a)
             hi = b if hi is None else max(hi, b)
-            total += float(p.sum())
-            squares += float((p * p).sum())
-            good += count
+            # Put together piece by piece, so large numbers close to each other keep their spread
+            m = float((p / count).sum())
+            d2 = float((((p - m) / b1) ** 2).sum()) * b1 * b1 if (b1 := max(abs(a - m), abs(b - m))) else 0.0
+            gap = m - mean
+            both = good + count
+            away += d2 + gap * gap * good * count / both
+            mean += gap * count / both
+            good = both
         if good:
-            mean = total / good
-            d['facts'] += [['Min', num(lo)], ['Max', num(hi)], ['Mean', num(mean)], ['Spread', num(max(0.0, squares / good - mean * mean) ** 0.5)]]
+            d['facts'] += [['Min', num(lo)], ['Max', num(hi)], ['Mean', num(mean)]]
+            # Beyond what a number can hold, nothing is said
+            if away == away and away != float('inf'):
+                d['facts'].append(['Spread', num((away / good) ** 0.5)])
         if nan:
             d['warnings'].append('%d NaN' % nan)
         if inf:
@@ -143,17 +160,52 @@ def measure(d, v, n, lib, floating, boolean):
 def array(d, v):
     np = loaded('numpy')
     d['facts'] += [['Shape', rows_said(v.shape)], ['Type', str(v.dtype)], ['Memory', human(int(v.nbytes))], ['Device', 'cpu']]
+    if hasattr(v, 'compressed'):
+        hidden = int(np.ma.count_masked(v))
+        if hidden:
+            d['notes'].append('%d masked values are left out.' % hidden)
+    else:
+        # A matrix never becomes one row of values
+        v = np.asarray(v)
     if v.dtype.kind in 'biuf':
         measure(d, v, int(v.size), np, v.dtype.kind == 'f', v.dtype.kind == 'b')
+
+def values_of(t):
+    t = t.detach()
+    torch = loaded('torch')
+    if t.is_quantized:
+        return t.dequantize()
+    if t.layout is torch.strided:
+        return t
+    if t.is_mkldnn:
+        return t.to_dense()
+    return t.coalesce().values() if t.layout is torch.sparse_coo else t.values()
+
+def bytes_of(t):
+    torch = loaded('torch')
+    if t.layout is torch.strided or t.is_mkldnn:
+        parts = [t]
+    elif t.layout is torch.sparse_coo:
+        t = t.detach()
+        parts = [t._indices(), t._values()]
+    else:
+        t = t.detach()
+        rows = t.layout in (torch.sparse_csr, torch.sparse_bsr)
+        parts = [t.crow_indices(), t.col_indices(), t.values()] if rows else [t.ccol_indices(), t.row_indices(), t.values()]
+    return sum(int(p.numel()) * int(p.element_size()) for p in parts)
+
+def size_of(t):
+    t = values_of(t)
+    return float((t.abs() if t.is_complex() else t).float().norm())
 
 def tensor(d, v):
     torch = loaded('torch')
     n = int(v.numel())
-    d['facts'] += [['Shape', rows_said(v.shape)], ['Type', str(v.dtype).replace('torch.', '')], ['Memory', human(n * int(v.element_size()))], ['Device', str(v.device)]]
+    d['facts'] += [['Shape', rows_said(v.shape)], ['Type', str(v.dtype).replace('torch.', '')], ['Memory', human(bytes_of(v))], ['Device', str(v.device)]]
     if v.requires_grad:
         g = v.grad if v.is_leaf else None
-        d['facts'].append(['Gradients', 'on, none yet' if g is None else 'on, size %s' % num(g.detach().float().norm())])
-        if g is not None and not bool(torch.isfinite(g.detach()).all()):
+        d['facts'].append(['Gradients', 'on, none yet' if g is None else 'on, size %s' % num(size_of(g))])
+        if g is not None and not bool(torch.isfinite(values_of(g)).all()):
             d['warnings'].append('gradient has NaN or infinite values')
     if v.device.type == 'meta':
         d['notes'].append('It holds no values yet.')
@@ -167,7 +219,7 @@ def model(d, v):
     torch = loaded('torch')
     ps = list(v.named_parameters())
     count = sum(int(p.numel()) for _, p in ps)
-    held = sum(int(p.numel()) * int(p.element_size()) for _, p in ps)
+    held = sum(bytes_of(p) for _, p in ps)
     trains = sum(int(p.numel()) for _, p in ps if p.requires_grad)
     where = sorted(set(str(p.device) for _, p in ps))
     d['facts'] += [['Parameters', str(count)], ['Trainable', str(trains)], ['Memory', human(held)], ['Device', ', '.join(where) or 'none'], ['Mode', 'training' if v.training else 'evaluating']]
@@ -181,13 +233,13 @@ def model(d, v):
                 d['notes'].append('Not every weight was looked at.')
                 break
             budget -= int(p.numel())
-            bad = int((~torch.isfinite(p.detach())).sum())
+            bad = int((~torch.isfinite(values_of(p))).sum())
             if bad:
-                nan = int(torch.isnan(p.detach()).sum())
+                nan = int(torch.isnan(values_of(p)).sum())
                 d['warnings'].append('%s has %d %s' % (name, bad, 'NaN' if nan == bad else 'NaN or infinite values'))
             if g is not None:
                 seen = True
-                size += float(g.detach().float().norm()) ** 2
+                size += size_of(g) ** 2
     if seen or ps:
         d['facts'].append(['Gradient size', num(size ** 0.5) if seen else 'none yet'])
     if seen and (size != size or size == float('inf')):
@@ -201,19 +253,21 @@ def table(d, v):
     part = v
     if len(v) > ROWS:
         part = v.take(some_rows(len(v)))
-        d['notes'].append('Ranges are from a sample of %d of %d rows.' % (len(part), len(v)))
+        d['notes'].append('Ranges%s are from a sample of %d of %d rows.' % (' and missing values' if len(v) > COUNTED else '', len(part), len(v)))
     d['columns'] = []
     for i in range(min(v.shape[1], COLUMNS)):
         s = part.iloc[:, i]
         c = {'name': str(v.columns[i])[:80], 'type': str(s.dtype)}
         try:
-            missing = int(v.iloc[:, i].isna().sum())
-            c['missing'] = missing
-            c['missingPercent'] = round(100.0 * missing / len(v), 1) if len(v) else 0
-            if pd.api.types.is_numeric_dtype(s.dtype) and not pd.api.types.is_bool_dtype(s.dtype) and missing < len(v):
+            whole = v.iloc[:, i] if len(v) <= COUNTED else s
+            missing = int(whole.isna().sum())
+            c['missing'] = round(missing * len(v) / len(whole)) if len(whole) else 0
+            c['missingPercent'] = round(100.0 * missing / len(whole), 1) if len(whole) else 0
+            some = bool(s.notna().any())
+            if pd.api.types.is_numeric_dtype(s.dtype) and not pd.api.types.is_bool_dtype(s.dtype) and some:
                 q = s.quantile([0, 0.25, 0.5, 0.75, 1])
                 c.update(zip(('min', 'low', 'median', 'high', 'max'), (num(x) for x in q)))
-            elif pd.api.types.is_datetime64_any_dtype(s.dtype) and missing < len(v):
+            elif pd.api.types.is_datetime64_any_dtype(s.dtype) and some:
                 c['min'], c['max'] = str(s.min())[:19].replace(' 00:00:00', ''), str(s.max())[:19].replace(' 00:00:00', '')
         except Exception:
             pass
@@ -240,9 +294,13 @@ def polars_table(d, v):
     for s in part.get_columns()[:COLUMNS]:
         c = {'name': s.name[:80], 'type': str(s.dtype)}
         try:
-            c['missing'] = int(v[s.name].null_count())
+            whole = v[s.name]
+            c['missing'] = int(whole.null_count()) + (int(whole.is_nan().sum() or 0) if s.dtype.is_float() else 0)
             c['missingPercent'] = round(100.0 * c['missing'] / v.height, 1) if v.height else 0
-            if s.dtype.is_numeric() and c['missing'] < v.height:
+            s = s.drop_nulls()
+            if s.dtype.is_float():
+                s = s.drop_nans()
+            if s.dtype.is_numeric() and s.len():
                 c.update({k: num(s.quantile(q)) for k, q in (('min', 0.0), ('low', 0.25), ('median', 0.5), ('high', 0.75), ('max', 1.0))})
         except Exception:
             pass
@@ -278,7 +336,7 @@ def describe(name, v):
                     d['facts'].append(['Length', str(len(v))])
             except Exception:
                 d['notes'].append('It cannot be measured.')
-    except BaseException as e:
+    except Exception as e:
         # A measure that does not fit in GPU memory must not cost the rest
         d['notes'].append('It could not be measured: %s.' % type(e).__name__)
     if not d['facts'] and not d['notes']:

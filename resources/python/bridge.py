@@ -9,6 +9,7 @@ Tundra Notebook — Multi-Session Jupyter Client Bridge (Protocol v1.0)
 """
 import ast
 import asyncio
+import collections
 import json
 import os
 import queue
@@ -28,6 +29,8 @@ from remote import RemoteError, RemoteKernelManager
 
 PROTOCOL_VERSION = "1.0"
 # asyncio's default of 64 KB is smaller than many real cells
+# Libraries that put things on a GPU through PyTorch
+USES_TORCH = ("torch", "transformers", "diffusers", "accelerate", "lightning", "fastai", "ultralytics", "timm", "peft", "unsloth")
 MAX_FRAME = 256 * 1024 * 1024
 
 # One value that cannot be shown must not hide the rest, and a huge one must not be printed whole
@@ -140,6 +143,8 @@ class KernelSession:
         # What the kernel held after the last run
         self.held: Optional[dict[str, Any]] = None
         self.ask_memory = False
+        self.look_id: Optional[str] = None
+        self.silent: collections.deque[str] = collections.deque(maxlen=200)
         self._closing = False
         self.starting: Optional[asyncio.Future[None]] = None
         """Done once a kernel that is being made exists, or failed to."""
@@ -297,11 +302,16 @@ class KernelSession:
 
         if msg_type == "status":
             state = content.get("execution_state", "idle")
-            emit_event(
-                "kernel_status_changed",
-                {"status": state, "pid": self.kernel_pid},
-                self.session_id,
-            )
+            # Tundra's own questions are not the notebook working
+            if parent_id not in self.silent:
+                emit_event(
+                    "kernel_status_changed",
+                    {"status": state, "pid": self.kernel_pid},
+                    self.session_id,
+                )
+            if state == "busy" and tracker:
+                # It may have waited behind a question
+                tracker.started_at = time.monotonic()
             if state == "idle" and parent_id and tracker:
                 tracker.iopub_idle = True
                 self._maybe_finish_execution(parent_id)
@@ -419,6 +429,12 @@ class KernelSession:
             return
         content = msg.get("content", {})
 
+        if parent_id == self.look_id:
+            # At once: the next cell's answer may already be waiting behind this one
+            self.look_id = None
+            self.held = _answer(content, "tundra")
+            return
+
         fut = self.pending_shell.pop(parent_id, None)
         if fut and not fut.done():
             fut.set_result(content)
@@ -463,7 +479,11 @@ class KernelSession:
 
     async def _telemetry_loop(self) -> None:
         # Looking at processes and GPUs can block, so it never happens on this loop
-        meter = await asyncio.to_thread(Meter, self.kernel_pid) if self.kernel_pid else None
+        try:
+            meter = await asyncio.to_thread(Meter, self.kernel_pid) if self.kernel_pid else None
+        except Exception as exc:
+            log_err(f"No meter ({self.session_id}): {exc!r}")
+            meter = None
 
         while not self._closing:
             try:
@@ -473,6 +493,11 @@ class KernelSession:
                     if not self._closing:
                         emit_event("kernel_status_changed", {"status": "dead"}, self.session_id)
                         emit_event("kernel_died", {"reason": "Kernel process exited unexpectedly"}, self.session_id)
+                        self.executions.clear()
+                        self._drop_pending()
+                        for task in (self.iopub_task, self.shell_task, self.stdin_task):
+                            if task:
+                                task.cancel()
                     break
 
                 if meter is not None:
@@ -486,8 +511,10 @@ class KernelSession:
         if not self.kc:
             raise RuntimeError(f"Kernel not started for session {self.session_id}")
         # Answering costs a kernel a few milliseconds, so it is asked only for what cannot be read from here
-        if not self.ask_memory and "torch" in code:
+        if not self.ask_memory and any(word in code for word in USES_TORCH):
             self.ask_memory = True
+            # What was held before is not this run's doing. This is asked before it
+            self._look_again()
         msg_id = self.kc.execute(code, store_history=True, **({"user_expressions": {"tundra_mem": kernel_code.memory(False)}} if self.ask_memory else {}))
         self.executions[msg_id] = ExecutionTracker(
             cell_id=cell_id,
@@ -515,20 +542,21 @@ class KernelSession:
                 "cursorStart": content.get("cursor_start", cursor_pos),
                 "cursorEnd": content.get("cursor_end", cursor_pos),
             }
-        except Exception:
+        except (Exception, asyncio.CancelledError):
             self.pending_shell.pop(msg_id, None)
             return {"matches": [], "cursorStart": cursor_pos, "cursorEnd": cursor_pos}
 
     def _added(self, now: Any) -> Optional[dict[str, int]]:
+        self.look_id = None
         was, self.held = self.held, now if isinstance(now, dict) else None
         if not was or not self.held:
             return None
-        # Before a library held anything there was nothing
-        zero = {"ram": None, "vram": 0}
         out = {}
         for key in ("ram", "vram"):
-            a, b = was.get(key), self.held.get(key)
-            a = zero[key] if a is None else a
+            if key not in was or key not in self.held:
+                continue
+            # A library that held nothing yet says nothing
+            a, b = (x if x is not None or key == "ram" else 0 for x in (was[key], self.held[key]))
             if isinstance(a, int) and isinstance(b, int):
                 out[key] = b - a
         return out or None
@@ -536,42 +564,55 @@ class KernelSession:
     def _read_from_here(self) -> Optional[dict[str, Any]]:
         try:
             with open(f"/proc/{self.kernel_pid}/statm") as f:
-                return {"ram": int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE"), "vram": None}
+                return {"ram": int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")}
         except (OSError, ValueError, IndexError, AttributeError):
             return None
 
     def _look_again(self) -> None:
-        self.held = self._read_from_here()
         if not self.ask_memory:
+            self.held = self._read_from_here()
             return
+        # Unknown until it answers, and a run that ends before is told nothing rather than something wrong
+        self.held = None
+        if not self.kc:
+            return
+        # It answers in turn, before any cell sent after it
+        self.look_id = self.kc.execute("", silent=True, store_history=False, user_expressions={"tundra": kernel_code.memory(False)})
+        self.silent.append(self.look_id)
 
-        async def look() -> None:
-            try:
-                self.held = await self._ask(kernel_code.memory(False), 5.0, idle_only=False)
-            except Exception:
-                pass
+    def _send_ask(self, expr: str) -> tuple[str, "asyncio.Future[dict[str, Any]]"]:
+        fut: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
+        msg_id = self.kc.execute("", silent=True, store_history=False, user_expressions={"tundra": expr})
+        self.silent.append(msg_id)
+        self.pending_shell[msg_id] = fut
+        return msg_id, fut
 
-        self.look_task = asyncio.create_task(look())
-
-    async def _ask(self, expr: str, timeout: float, idle_only: bool = True) -> Any:
+    async def _ask(self, expr: str, timeout: float) -> Any:
         """One expression, between cells. A busy kernel could only answer once it is too late to matter."""
         if not self.kc:
             raise RuntimeError("The kernel is not running.")
-        if idle_only and self.executions:
+        if self.executions:
             raise RuntimeError("A cell is running, so the kernel cannot answer now.")
-        fut: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
-        msg_id = self.kc.execute("", silent=True, store_history=False, user_expressions={"tundra": expr})
-        self.pending_shell[msg_id] = fut
+        msg_id, fut = self._send_ask(expr)
         try:
             content = await asyncio.wait_for(fut, timeout=timeout)
         except asyncio.TimeoutError:
             raise RuntimeError("The kernel did not answer in time.") from None
+        except asyncio.CancelledError:
+            raise RuntimeError("The kernel was restarted or stopped.") from None
         finally:
             self.pending_shell.pop(msg_id, None)
         answer = _answer(content, "tundra")
         if answer is None:
             raise RuntimeError("The kernel could not answer.")
         return answer
+
+    def _drop_pending(self) -> None:
+        for fut in self.pending_shell.values():
+            if not fut.done():
+                fut.cancel()
+        self.pending_shell.clear()
+        self.look_id = None
 
     async def variable_details(self, names: list[str]) -> list[dict[str, Any]]:
         found = await self._ask(kernel_code.detail(names[:20]), 20.0)
@@ -582,11 +623,13 @@ class KernelSession:
 
     async def free_memory(self) -> dict[str, Any]:
         freed = await self._ask(kernel_code.free(), 20.0)
-        self._look_again()
+        after = freed.get("after") if isinstance(freed, dict) else None
+        if isinstance(after, dict) and self.held is not None:
+            self.held = {k: after.get(k) for k in (("ram", "vram") if self.ask_memory else ("ram",))}
         return freed
 
     async def inspect_variables(self) -> list[dict[str, Any]]:
-        if not self.kc:
+        if not self.kc or self.executions:
             return []
         loop = asyncio.get_running_loop()
         fut: asyncio.Future[dict[str, Any]] = loop.create_future()
@@ -596,6 +639,7 @@ class KernelSession:
             store_history=False,
             user_expressions={"tundra_vars": VAR_INTROSPECT_EXPR},
         )
+        self.silent.append(msg_id)
         self.pending_shell[msg_id] = fut
         try:
             content = await asyncio.wait_for(fut, timeout=4.0)
@@ -604,7 +648,7 @@ class KernelSession:
             if isinstance(raw_json, str) and len(raw_json) >= 2 and raw_json[0] in ("'", '"'):
                 raw_json = ast.literal_eval(raw_json)
             return json.loads(raw_json) if isinstance(raw_json, str) else []
-        except Exception as exc:
+        except (Exception, asyncio.CancelledError) as exc:
             self.pending_shell.pop(msg_id, None)
             log_err(f"inspect_variables failed ({self.session_id}): {exc}")
             return []
@@ -632,6 +676,8 @@ class KernelSession:
                 self.session_id,
             )
         self.executions.clear()
+        # Nobody will answer for the old kernel
+        self._drop_pending()
 
         # Pause channel listeners while waiting for the restarted kernel to become ready
         # Telemetry too: it would mistake the gap between processes for a crash
@@ -845,6 +891,7 @@ class MultiSessionBridge:
 
 async def main() -> None:
     bridge = MultiSessionBridge()
+    tasks: set[asyncio.Task[None]] = set()
     loop = asyncio.get_running_loop()
 
     reader = asyncio.StreamReader(limit=MAX_FRAME)
@@ -871,7 +918,10 @@ async def main() -> None:
             continue
 
         # Dispatch concurrently so one slow kernel start/execute never blocks other sessions
-        asyncio.create_task(bridge.handle_request(req))
+        # The loop holds tasks weakly, so one nobody else holds could vanish
+        task = asyncio.create_task(bridge.handle_request(req))
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
 
     await bridge.shutdown()
 

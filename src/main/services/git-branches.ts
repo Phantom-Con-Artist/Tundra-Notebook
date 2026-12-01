@@ -43,9 +43,6 @@ const RUNS_PROGRAMS = /^(filter\..+\.(clean|smudge|process)|merge\..+\.driver)$/
  * which refuses to touch anything that is not committed or not tracked.
  */
 export class GitBranches {
-  /** One at a time: each moves the branch tip or the files. */
-  private line: Promise<unknown> = Promise.resolve()
-
   constructor(
     private readonly g: GitService,
     private readonly copy: PyCopy,
@@ -89,7 +86,12 @@ export class GitBranches {
       await this.sparesNotebooks(place, head, target.hash)
       const from = await this.g.branch(place.root)
       await this.moveFiles(place, head, target.hash)
-      await this.g.git(place.root, ['symbolic-ref', '-m', `checkout: moving from ${from} to ${name}`, 'HEAD', `refs/heads/${name}`])
+      try {
+        await this.g.git(place.root, ['symbolic-ref', '-m', `checkout: moving from ${from} to ${name}`, 'HEAD', `refs/heads/${name}`])
+      } catch (err) {
+        await this.moveFiles(place, target.hash, head).catch(() => {})
+        throw err
+      }
     })
   }
 
@@ -136,7 +138,7 @@ export class GitBranches {
   }
 
   /** Keeps the notebook's uncommitted changes as a stash, and gives back the committed notebook. */
-  setAside(file: string, raw: string, message: string): Promise<string> {
+  setAside(file: string, raw: string, message: string): Promise<{ raw: string; hash: string }> {
     return this.next(async () => {
       const place = await this.g.placeOrThrow(file)
       const { root, pyPath } = place
@@ -155,7 +157,7 @@ export class GitBranches {
       const tree = await this.withFiles(root, head, [[pyPath, mine]])
       const work = (await this.g.git(root, ['commit-tree', tree, '-p', head, '-p', index], { input: `On ${on}: ${said}\n` })).trim()
       await this.g.git(root, ['stash', 'store', '-q', '-m', `On ${await this.g.branch(root)}: ${said}`, work])
-      return this.copy.read(committed)
+      return { raw: await this.copy.read(committed), hash: work }
     })
   }
 
@@ -187,7 +189,14 @@ export class GitBranches {
       const stash = await this.stash(root, hash)
       if ((await this.touched(root, stash)).some((p) => p !== pyPath)) throw new Error('That stash holds other files too, so Tundra leaves it. Drop it in a terminal.')
       const at = (await this.stashes(root)).findIndex((s) => s.hash === stash)
-      await this.g.git(root, ['stash', 'drop', '-q', `stash@{${at}}`])
+      if (at < 0) return
+      // Git drops by place in a list, which another program may lengthen at any moment. It says what it dropped
+      const said = await this.g.git(root, ['stash', 'drop', `stash@{${at}}`])
+      const dropped = /\(([0-9a-f]{40,64})\)/.exec(said)?.[1]
+      if (!dropped || dropped === stash) return
+      const was = (await this.g.git(root, ['log', '-1', '--no-show-signature', '--format=%s', dropped, '--'])).trim()
+      await this.g.git(root, ['stash', 'store', '-q', '-m', was, dropped])
+      throw new Error('Another program changed the stash meanwhile. Nothing was discarded; try again.')
     })
   }
 
@@ -226,6 +235,15 @@ export class GitBranches {
       if (stages.has(path)) continue
       const [b, o, t] = [await this.g.blobAt(root, base!, path), await this.g.blobAt(root, head, path), await this.g.blobAt(root, other, path)]
       if (o !== null && t !== null) notebooks.set(path, [b, o, t])
+    }
+
+    // Moved on one side, so git put lines together. They must still be a whole notebook
+    for (const path of (await this.changed(root, head, treeLine)).filter(isCopy)) {
+      if (notebooks.has(path)) continue
+      const [merged, theirs] = [await this.g.blobAt(root, treeLine, path), await this.g.blobAt(root, other, path)]
+      if (merged === null || merged === theirs) continue
+      const whole = await this.copy.read(merged).then((n) => this.copy.render(n)).catch(() => null)
+      if (whole !== merged.replace(/\r\n/g, '\n')) others.push(path)
     }
 
     const conflicts: MergePreview['conflicts'] = []
@@ -440,9 +458,7 @@ export class GitBranches {
   }
 
   private next<T>(task: () => Promise<T>): Promise<T> {
-    const mine = this.line.then(task)
-    this.line = mine.catch(() => {})
-    return mine
+    return this.g.exclusive(task)
   }
 }
 

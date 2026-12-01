@@ -47,13 +47,15 @@ export class GitDesk {
   }
 
   async restore(sess: NotebookSession, hash: string): Promise<void> {
-    this.replace(sess, await this.o.git.show(this.path(sess), hash))
+    this.idle(sess)
+    this.replace(sess, await this.unchanged(sess, this.o.git.show(this.path(sess), hash)))
   }
 
   /** What another program wrote to the .nb.py. */
   async take(sess: NotebookSession): Promise<void> {
     const path = this.path(sess)
-    const theirs = await this.o.copy.take(path)
+    this.idle(sess)
+    const theirs = await this.unchanged(sess, this.o.copy.take(path))
     await this.adopt(sess, path, theirs.raw, theirs.agree)
   }
 
@@ -89,19 +91,33 @@ export class GitDesk {
   async setAside(sess: NotebookSession, message: string): Promise<void> {
     const path = this.path(sess)
     await this.settled()
-    await this.adopt(sess, path, await this.o.branches.setAside(path, sess.store.serializeDocument(), message))
+    const { raw } = await this.unchanged(sess, this.o.branches.setAside(path, sess.store.serializeDocument(), message), (done) => this.o.branches.dropAside(path, done.hash))
+    await this.adopt(sess, path, raw)
   }
 
   /** The cells still to choose between; none means it is back. */
   async bringBack(sess: NotebookSession, hash: string, choices: MergeChoices): Promise<CellConflict[]> {
     const path = this.path(sess)
     await this.settled()
-    const r = await this.o.branches.bringBack(path, sess.store.serializeDocument(), hash, choices)
+    const r = await this.unchanged(sess, this.o.branches.bringBack(path, sess.store.serializeDocument(), hash, choices))
     if (r.raw === null) return r.conflicts
     await this.adopt(sess, path, r.raw)
     // One that holds other files stays, for a terminal
     await this.o.branches.dropAside(path, hash).catch(() => {})
     return []
+  }
+
+  /** The person may type while git works. What they typed then wins, and the rest can be tried again. */
+  private async unchanged<T>(sess: NotebookSession, work: Promise<T>, undo?: (done: T) => Promise<void>): Promise<T> {
+    const stamp = sess.store.stamp()
+    const done = await work
+    if (sess.store.stamp() === stamp && !this.o.isBusy(sess.sessionId)) return done
+    await undo?.(done)
+    throw new Error('The notebook changed meanwhile. Nothing was replaced; try again.')
+  }
+
+  private idle(sess: NotebookSession): void {
+    if (this.o.isBusy(sess.sessionId)) throw new Error(`${sess.store.getDocument().name} is running. Wait for it or stop it first.`)
   }
 
   private path(sess: NotebookSession): string {
@@ -116,7 +132,7 @@ export class GitDesk {
     const here = new Set(doc.cells.map((c) => c.id))
     const cells = sess.store.cellsFrom(raw).map((c): NotebookCell => {
       const kept = here.has(c.id) || c.cell_type !== 'code' ? null : this.o.history.keptOutputs(doc.id, c.id)
-      return kept ? { ...c, outputs: kept.outputs, execution_count: kept.execution_count, metadata: { ...c.metadata, tundra: { ...kept.tundra, ...c.metadata.tundra } } } : c
+      return kept ? { ...c, outputs: kept.outputs, execution_count: kept.execution_count, metadata: { ...c.metadata, tundra: { ...kept.metadata?.tundra, ...c.metadata.tundra } } } : c
     })
     const stays = new Set(cells.map((c) => c.id))
     this.o.history.keepOutputs(doc.id, doc.cells.filter((c) => !stays.has(c.id)))
@@ -151,11 +167,12 @@ export class GitDesk {
     for (const id of this.o.sessions.listSessionIds()) {
       const sess = this.o.sessions.getSession(id)
       const path = sess?.store.getDocument().filePath
-      if (!sess || !path || sess.store.getDocument().dirty) continue
+      if (!sess || !path || sess.store.getDocument().dirty || this.o.isBusy(id)) continue
+      const stamp = sess.store.stamp()
       const rendered = await this.o.copy.render(sess.store.serializeDocument()).catch(() => null)
       if (rendered === null || (await this.o.copy.state(path, rendered)).kind !== 'theirs') continue
       const theirs = await this.o.copy.take(path).catch(() => null)
-      if (theirs) await this.adopt(sess, path, theirs.raw, theirs.agree)
+      if (theirs && sess.store.stamp() === stamp && !this.o.isBusy(id)) await this.adopt(sess, path, theirs.raw, theirs.agree)
     }
   }
 }

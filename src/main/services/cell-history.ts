@@ -21,7 +21,7 @@ interface Seen {
 export class CellHistory {
   private seen = new Map<string, Seen>()
   /** A restore already kept what it replaces. */
-  private quiet = false
+  private quiet: string | null = null
 
   constructor(
     private readonly db: DatabaseSync,
@@ -167,14 +167,15 @@ export class CellHistory {
     if (!last) throw new Error('That cell is no longer kept.')
     if (doc.cells.some((c) => c.id === cellId)) return
     const cells = [...doc.cells]
-    const kept = last.cellType === 'code' ? this.keptOutputs(doc.id, cellId) : null
+    const kept = this.keptOutputs(doc.id, cellId)
     cells.splice(Math.min(last.position, cells.length), 0, {
       id: cellId,
       cell_type: last.cellType,
       source: last.code,
-      metadata: kept?.tundra ? { tundra: kept.tundra } : {},
-      execution_count: kept?.execution_count ?? null,
-      outputs: kept?.outputs ?? []
+      metadata: kept?.metadata ?? {},
+      execution_count: last.cellType === 'code' ? (kept?.execution_count ?? null) : null,
+      outputs: last.cellType === 'code' ? (kept?.outputs ?? []) : [],
+      ...(kept?.extra ? { extra: kept.extra } : {})
     })
     sess.store.replaceCells(cells)
   }
@@ -186,11 +187,11 @@ export class CellHistory {
 
   /** Cells that leave the notebook but may come back, such as those of another branch. */
   keepOutputs(notebookId: string, cells: NotebookCell[]): void {
-    const worth = cells.filter((c) => c.cell_type === 'code' && c.outputs.length)
+    const worth = cells.filter((c) => c.outputs.length || Object.keys(c.metadata).length || Object.keys(c.extra ?? {}).length)
     if (!worth.length) return
     try {
       for (const c of worth) {
-        const content = JSON.stringify({ outputs: c.outputs, execution_count: c.execution_count, tundra: c.metadata.tundra })
+        const content = JSON.stringify({ outputs: c.outputs, execution_count: c.execution_count, metadata: c.metadata, extra: c.extra })
         if (content.length > MAX_KEPT_CHARS) continue
         this.db.prepare('INSERT OR REPLACE INTO kept_outputs (notebook_id, cell_id, content) VALUES (?, ?, ?)').run(notebookId, c.id, content)
       }
@@ -202,7 +203,7 @@ export class CellHistory {
     }
   }
 
-  keptOutputs(notebookId: string, cellId: string): Pick<NotebookCell, 'outputs' | 'execution_count'> & { tundra?: NotebookCell['metadata']['tundra'] } | null {
+  keptOutputs(notebookId: string, cellId: string): Pick<NotebookCell, 'outputs' | 'execution_count' | 'extra'> & { metadata?: NotebookCell['metadata'] } | null {
     const [row] = this.rows<{ content: string }>('SELECT content FROM kept_outputs WHERE notebook_id = ? AND cell_id = ?', notebookId, cellId)
     try {
       return row ? JSON.parse(row.content) : null
@@ -219,8 +220,9 @@ export class CellHistory {
       if (!after) this.checkpoint(doc.id, cell, 'deleted', i)
       else if (after.source !== cell.source) this.checkpoint(doc.id, cell, 'restored', i)
     })
-    this.quiet = true
-    queueMicrotask(() => (this.quiet = false))
+    // Only this notebook, and only the replacing that follows at once
+    this.quiet = doc.id
+    queueMicrotask(() => (this.quiet = null))
   }
 
   private lastDeleted(notebookId: string): Array<DeletedCell & { position: number }> {
@@ -237,7 +239,7 @@ export class CellHistory {
     const before = this.seen.get(sessionId)
     if (before?.cells === doc.cells && before.notebookId === doc.id) return
     this.seen.set(sessionId, { notebookId: doc.id, cells: doc.cells })
-    if (!before || before.notebookId !== doc.id || this.quiet) return
+    if (!before || before.notebookId !== doc.id || this.quiet === doc.id) return
     const now = new Map(doc.cells.map((c) => [c.id, c]))
     this.keepOutputs(doc.id, before.cells.filter((c) => !now.has(c.id)))
     before.cells.forEach((was, i) => {

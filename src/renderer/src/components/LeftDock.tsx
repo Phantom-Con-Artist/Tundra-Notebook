@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { Fragment, useMemo, type ReactNode } from 'react'
 import { useNotebookStore } from '@renderer/stores/notebook-store'
 import { useUiStore, type SidePanel as Panel } from '@renderer/stores/ui-store'
 import { FlowPanel } from './Flow'
@@ -42,14 +42,20 @@ function Outline() {
   )
 }
 
+/** Starts over for another notebook, so nothing of one is ever shown for the other. */
+function ForNotebook({ children }: { children: ReactNode }) {
+  const key = useNotebookStore((s) => `${s.doc?.id} ${s.doc?.filePath}`)
+  return <Fragment key={key}>{children}</Fragment>
+}
+
 const PANEL: Record<Panel, ReactNode> = {
   outline: <Outline />,
-  variables: <Variables />,
+  variables: <ForNotebook><Variables /></ForNotebook>,
   packages: <Packages />,
-  flow: <FlowPanel />,
+  flow: <ForNotebook><FlowPanel /></ForNotebook>,
   sequence: <SequencePanel />,
-  history: <HistoryPanel />,
-  git: <GitPanel />,
+  history: <ForNotebook><HistoryPanel /></ForNotebook>,
+  git: <ForNotebook><GitPanel /></ForNotebook>,
   runtime: <RuntimePanel />
 }
 

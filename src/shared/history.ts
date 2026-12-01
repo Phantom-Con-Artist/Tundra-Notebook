@@ -50,6 +50,8 @@ export interface GitStatus {
   /** The file a commit holds: the .nb.py, or the .ipynb for other languages. */
   file: string
   /** The .ipynb in the last commit that the next one leaves out in favour of the .nb.py. */
+  /** Where the file is in the repository. */
+  path: string
   replaces: string | null
   /** What happened to the .nb.py outside Tundra: changed there, on both sides, merge marks, or not readable. */
   outside: { kind: 'theirs' | 'both' | 'conflict' | 'foreign'; changes: CellChange[] } | null

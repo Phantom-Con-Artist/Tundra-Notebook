@@ -32,7 +32,7 @@ export async function mergeNotebooks(base: RawNotebook, ours: RawNotebook, their
   const conflicts: CellConflict[] = []
   const kept = new Map<string, RawCell>()
   for (const id of new Set([...o.keys(), ...t.keys()])) {
-    const cell = await mergeCell(b.get(id), o.get(id), t.get(id), choices[id], mergeText, conflicts)
+    const cell = await mergeCell(b.get(id), o.get(id), t.get(id), Object.hasOwn(choices, id) ? choices[id] : undefined, mergeText, conflicts)
     if (cell) kept.set(id, cell)
   }
   return {

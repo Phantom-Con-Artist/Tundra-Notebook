@@ -12,7 +12,8 @@ type Filter = Kind | 'all' | 'unused' | 'left'
 
 function CellLinks({ ids }: { ids: string[] }) {
   const cells = useNotebookStore((s) => s.doc?.cells)
-  return ids.slice(0, 8).map((id, i) => (
+  const here = ids.filter((id) => cells?.some((c) => c.id === id))
+  return here.slice(0, 8).map((id, i) => (
     <span key={id}>
       {i > 0 && ', '}
       <button type="button" className="link" onClick={() => useUiStore.getState().select(id)}>cell {(cells?.findIndex((c) => c.id === id) ?? -1) + 1}</button>
@@ -44,7 +45,11 @@ function Details({ name }: { name: string }) {
         setD(found ?? null)
         setProblem('')
       },
-      (err: unknown) => live && setProblem(readable(err))
+      (err: unknown) => {
+        if (!live) return
+        setD(null)
+        setProblem(readable(err))
+      }
     )
     return () => {
       live = false
@@ -134,13 +139,21 @@ export function Variables() {
     setChanged(new Set())
     before.current = null
   }, [session?.sessionId, session?.kernelPid])
+  const due = useRef(true)
   useEffect(() => {
-    if (!idle) return
+    due.current = true
+  }, [runCount, session?.sessionId, session?.kernelPid])
+  useEffect(() => {
+    // Reading makes the kernel briefly busy, so it is asked once for each run
+    if (!idle || !due.current) return
+    due.current = false
     let live = true
+    let told = false
     window.tundra
       .inspectVariables()
       .then((v) => {
         if (!live) return
+        told = true
         // What the last run really changed, not what its code might have
         const now = new Map(v.map((x) => [x.name, `${x.type}${x.shape ?? ''}${x.preview}`]))
         const was = before.current
@@ -151,10 +164,10 @@ export function Variables() {
       .catch(() => {})
     return () => {
       live = false
+      // An answer nobody took is asked for again
+      if (!told) due.current = true
     }
-    // Reading variables itself makes the kernel briefly busy, so status is not a trigger
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runCount, session?.sessionId, session?.kernelPid])
+  }, [idle, runCount, session?.sessionId, session?.kernelPid])
 
   const rows = useMemo(() => variableRows(vars, names), [vars, names])
   const alive = session && !['dead', 'disconnected'].includes(session.kernelStatus)

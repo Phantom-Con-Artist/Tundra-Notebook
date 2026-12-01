@@ -74,6 +74,8 @@ export class ExecutionCoordinator extends EventEmitter {
     this.sessions.on('session_closed', (sessionId: string) => {
       this.servers.delete(sessionId)
       this.choices.delete(sessionId)
+      this.failSessionExecutions(sessionId, 'The notebook was closed')
+      this.queuesBySession.delete(sessionId)
     })
     this.bridge.on('exit', ({ reason }: { reason: string }) => this.handleBridgeCrash(reason))
   }

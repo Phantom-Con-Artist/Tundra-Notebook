@@ -61,6 +61,8 @@ describe('the flow, for agents', () => {
     expect(text).toContain('cell 5')
     expect(text).not.toContain('cell 6')
     expect((await call('tundra_read_flow', { index: 40 })).err).toBe(true)
+    const none = await call('tundra_read_flow', { index: 0 })
+    expect([none.err, none.text.includes('text cell')]).toEqual([true, true])
   })
   it('as Mermaid is valid whatever the labels hold', async () => {
     const { text } = await call('tundra_read_flow', { format: 'mermaid' })

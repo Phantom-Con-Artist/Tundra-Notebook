@@ -107,6 +107,45 @@ describe('the desk', () => {
   })
 })
 
+describe('typing while git works', () => {
+  it('is never overwritten, and nothing is half done', async () => {
+    t.sess.store.updateCellSource('a', 'first', 'user')
+    const aside = t.desk.setAside(t.sess, 'x')
+    setTimeout(() => t.sess.store.updateCellSource('b', 'typed meanwhile', 'user'), 60)
+    await expect(aside).rejects.toThrow('changed meanwhile')
+    expect(now()).toEqual(['a=first', 'b=typed meanwhile'])
+    expect(await t.desk.asides(t.sess)).toEqual([])
+    await t.desk.setAside(t.sess, 'x')
+    const [s] = await t.desk.asides(t.sess)
+    const back = t.desk.bringBack(t.sess, s.hash, {})
+    setTimeout(() => t.sess.store.updateCellSource('b', 'again', 'user'), 15)
+    await expect(back).rejects.toThrow('changed meanwhile')
+    expect(t.sess.store.getCell('b')!.source).toBe('again')
+    expect(await t.desk.asides(t.sess)).toHaveLength(1)
+  })
+  it('a rename meanwhile does not bring the old file back', async () => {
+    t.sess.store.updateCellSource('a', 'first', 'user')
+    const real = t.sess.store.stamp()
+    t.sess.store.relocate(join(dir, 'renamed.ipynb'))
+    expect(t.sess.store.stamp()).not.toBe(real)
+  })
+  it('a run in progress keeps its cells', async () => {
+    t.busy.on = true
+    await expect(t.desk.take(t.sess)).rejects.toThrow('running')
+    await expect(t.desk.restore(t.sess, sh('rev-parse', 'HEAD'))).rejects.toThrow('running')
+  })
+})
+
+describe('a deleted cell', () => {
+  it('comes back with its tags and pictures too', () => {
+    const doc = t.sess.store.getDocument()
+    t.sess.store.replaceCells([...doc.cells, { id: 'm', cell_type: 'markdown', source: 'x', metadata: { tags: ['q'] }, execution_count: null, outputs: [], extra: { attachments: { p: { 'image/png': 'A' } } } }])
+    t.sess.store.deleteCell('m')
+    t.history.recover(t.sess, 'm')
+    expect(t.sess.store.getCell('m')).toMatchObject({ metadata: { tags: ['q'] }, extra: { attachments: { p: { 'image/png': 'A' } } } })
+  })
+})
+
 describe('git for agents', () => {
   const start = async (mode: 'edit' | 'read') => {
     const server = new TundraMcpServer(t.sessions, {} as never, {} as never, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, arctic, t.desk)

@@ -5,16 +5,18 @@ type States = Record<string, { state: CellState } | undefined>
 export const EMPTY: Sequence = { links: [], missing: {}, opaque: [] }
 
 const closure = (links: CellLink[], id: string, next: (l: CellLink) => [string, string]): Set<string> => {
+  const from = new Map<string, string[]>()
+  for (const l of links) {
+    const [here, there] = next(l)
+    ;(from.get(here) ?? from.set(here, []).get(here)!).push(there)
+  }
   const seen = new Set<string>()
   const queue = [id]
   while (queue.length) {
-    const at = queue.pop()!
-    for (const l of links) {
-      const [here, there] = next(l)
-      if (here === at && !seen.has(there) && there !== id) {
-        seen.add(there)
-        queue.push(there)
-      }
+    for (const there of from.get(queue.pop()!) ?? []) {
+      if (seen.has(there) || there === id) continue
+      seen.add(there)
+      queue.push(there)
     }
   }
   return seen
@@ -51,11 +53,13 @@ export function planFor(s: Sequence, order: string[], states: States, id: string
   const needed = upstream(s, id)
   const old = oldInputs(s, order, states)
   const rerun = new Set<string>()
+  const into = new Map<string, string[]>()
+  for (const l of s.links) if (l.certain) (into.get(l.to) ?? into.set(l.to, []).get(l.to)!).push(l.from)
   for (const c of order) {
     if (!needed.has(c) && c !== id) continue
     const state = states[c]?.state
     const own = state !== 'fresh' && state !== 'running' && state !== 'queued'
-    if (c === id || own || old.has(c) || s.links.some((l) => l.to === c && l.certain && rerun.has(l.from))) rerun.add(c)
+    if (c === id || own || old.has(c) || into.get(c)?.some((from) => rerun.has(from))) rerun.add(c)
   }
   return order.filter((c) => rerun.has(c))
 }

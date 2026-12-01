@@ -31,7 +31,20 @@ const digest = (s: string): string => createHash('sha256').update(unix(s)).diges
 
 /** All three marks, in order, at the start of lines. In text cells they would be behind a `#`. */
 export function hasConflictMarks(py: string): boolean {
-  return /^<{7}(?: .*)?\r?$[\s\S]*?^={7}\r?$[\s\S]*?^>{7}(?: .*)?\r?$/m.test(py)
+  // One pass: a hostile file must not make a pattern go back and forth
+  const wanted = [/^<{7}(?: |$)/, /^={7}$/, /^>{7}(?: |$)/]
+  let step = 0
+  for (let at = 0; at <= py.length; ) {
+    let end = py.indexOf('\n', at)
+    if (end < 0) end = py.length
+    const c = py.charCodeAt(at)
+    if (c === 60 || c === 61 || c === 62) {
+      const line = py.slice(at, Math.min(end, at + 200)).replace(/\r$/, '')
+      if (wanted[step].test(line) && ++step === 3) return true
+    }
+    at = end + 1
+  }
+  return false
 }
 
 export class OtherLanguage extends Error {
@@ -134,9 +147,16 @@ export class PyCopy {
 
   /** The notebook was renamed; its copy goes along, and is known by its earlier names. */
   async move(from: string, to: string): Promise<boolean> {
-    const [a, b] = [await this.path(from), await this.path(to)]
-    const stat = await fs.lstat(a).catch(() => null)
+    return this.next(() => this.moveNow(from, to))
+  }
+
+  private async moveNow(from: string, to: string): Promise<boolean> {
+    // Names, not what a link leads to: that belongs to another notebook
+    const named = async (p: string): Promise<string> => copyPath(join(await fs.realpath(dirname(p)), basename(p)))
+    const [a, b] = [await named(from), await named(to)]
+    const [stat, there] = [await fs.lstat(a).catch(() => null), await fs.lstat(b).catch(() => null)]
     if (!stat?.isFile()) return false
+    if (there && !(there.dev === stat.dev && there.ino === stat.ino)) throw new Error(`A file named "${basename(b)}" already exists here.`)
     await fs.rename(a, b)
     const agreed = this.memory?.getPreference<string | null>(key(a), null)
     if (agreed) this.memory?.setPreference(key(b), agreed)

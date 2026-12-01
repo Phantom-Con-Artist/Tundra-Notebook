@@ -116,24 +116,21 @@ class Meter:
                 ]
                 # What is used is added up over all of them, so what there is must be too
                 name = cards[0][0].strip()
-                return {"kind": "nvidia", "name": f"{name} × {len(cards)}" if len(cards) > 1 else name, "total": sum(float(t) for _, t in cards), "cards": len(cards)}
+                return {"kind": "nvidia", "name": f"{name} × {len(cards)}" if len(cards) > 1 else name, "total": sum(float(t) if t.strip().replace(".", "", 1).isdigit() else 0.0 for _, t in cards), "cards": len(cards)}
             except (OSError, subprocess.SubprocessError, ValueError, IndexError):
                 pass
+        name, total = None, 0.0
         for card in sorted(glob.glob(f"{self.drm}/card[0-9]*/device")):
             try:
                 driver = os.path.basename(os.path.realpath(f"{card}/driver"))
                 if driver not in ("amdgpu", "i915", "xe", "nouveau"):
                     continue
-                total = 0.0
-                try:
-                    with open(f"{card}/mem_info_vram_total") as f:
-                        total = float(f.read()) / MB
-                except (OSError, ValueError):
-                    pass
-                return {"kind": "drm", "name": {"amdgpu": "AMD", "i915": "Intel", "xe": "Intel", "nouveau": "NVIDIA"}[driver], "total": total}
-            except OSError:
+                name = name or {"amdgpu": "AMD", "i915": "Intel", "xe": "Intel", "nouveau": "NVIDIA"}[driver]
+                with open(f"{card}/mem_info_vram_total") as f:
+                    total += float(f.read()) / MB
+            except (OSError, ValueError):
                 continue
-        return None
+        return {"kind": "drm", "name": name, "total": total} if name else None
 
     def _gpu(self, pids):
         if self.gpu is None:
@@ -173,7 +170,8 @@ class Meter:
             for (client, engine), ns in engines.items():
                 before = self.engines.get((client, engine))
                 if before is not None and ns > before:
-                    spent[engine] = spent.get(engine, 0.0) + ns - before
+                    key = (client[0], engine)
+                    spent[key] = spent.get(key, 0.0) + ns - before
             busy = min(100.0, max(spent.values(), default=0.0) / ((now - self.engines_at) * 1e9) * 100)
         self.engines, self.engines_at = engines, now
         return busy, memory / MB
@@ -183,7 +181,7 @@ class Meter:
         if now - self.nvidia_at >= NVIDIA_EVERY:
             self.nvidia_at = now
             mine = set(pids)
-            busy, used = 0.0, 0.0
+            busy, used, here = {}, 0.0, False
             try:
                 apps = subprocess.check_output(
                     [self.smi, "--query-compute-apps=pid,used_memory", "--format=csv,noheader,nounits"],
@@ -192,16 +190,18 @@ class Meter:
                 for line in apps.splitlines():
                     pid, _, mem = line.partition(",")
                     if pid.strip().isdigit() and int(pid) in mine:
+                        here = True
                         used += float(mem) if mem.strip().replace(".", "").isdigit() else 0.0
-                if used:
+                # Some systems do not say how much, only who
+                if here:
                     # Columns: gpu, pid, type, sm, mem, ...
                     for line in subprocess.check_output(
                         [self.smi, "pmon", "-c", "1", "-s", "u"], text=True, stderr=subprocess.DEVNULL, timeout=4
                     ).splitlines():
                         f = line.split()
                         if len(f) > 3 and f[1].isdigit() and int(f[1]) in mine and f[3].isdigit():
-                            busy += float(f[3])
+                            busy[f[0]] = min(100.0, busy.get(f[0], 0.0) + float(f[3]))
             except (OSError, subprocess.SubprocessError, ValueError):
                 pass
-            self.nvidia = {"busy": min(100.0, busy / self.gpu["cards"]), "used": used}
+            self.nvidia = {"busy": sum(busy.values()) / self.gpu["cards"], "used": used}
         return self.nvidia.get("busy", 0.0), self.nvidia.get("used", 0.0)

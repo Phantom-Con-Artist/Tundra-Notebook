@@ -62,7 +62,13 @@ export class Arctic {
         void worker.terminate()
       }, TIMEOUT_MS)
       this.pending.set(id, { resolve, reject, timer })
-      worker.postMessage({ id, method, args })
+      try {
+        worker.postMessage({ id, method, args })
+      } catch (err) {
+        clearTimeout(timer)
+        this.pending.delete(id)
+        reject(err)
+      }
     })
   }
 

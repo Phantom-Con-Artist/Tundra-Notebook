@@ -408,7 +408,7 @@ export class NotebookStore extends EventEmitter {
   }
 
   private scheduleAutosave(): void {
-    if (this.autosaveDelayMs <= 0) return
+    if (this.disposed || this.autosaveDelayMs <= 0) return
     this.cancelAutosave()
     this.autosaveTimer = setTimeout(async () => {
       this.autosaveTimer = null
@@ -437,7 +437,11 @@ export class NotebookStore extends EventEmitter {
     }
   }
 
+  /** Closed. What still holds it must not write to its file. */
+  disposed = false
+
   dispose(): void {
+    this.disposed = true
     this.cancelAutosave()
   }
 
@@ -604,9 +608,11 @@ export class NotebookStore extends EventEmitter {
     return this.parse(raw).cells.map((c) => {
       const same = now.get(c.id)
       // What Tundra notes about runs is not part of any copy
-      const tundra = { ...same?.metadata.tundra, ...c.metadata.tundra }
-      const metadata = same?.metadata.tundra ? { ...c.metadata, tundra } : c.metadata
-      if (!same || same.cell_type !== c.cell_type) return { ...c, outputs: [], execution_count: null }
+      const { run: _r, lastRunAt: _l, durationMs: _d, memory: _m, lastEditedBy: _e, ...theirs } = c.metadata.tundra ?? {}
+      const tundra = { ...theirs, ...same?.metadata.tundra }
+      const { tundra: _t, ...rest } = c.metadata
+      const metadata = Object.keys(tundra).length ? { ...rest, tundra } : rest
+      if (!same || same.cell_type !== c.cell_type) return { ...c, metadata, outputs: [], execution_count: null }
       // As if it had been typed: the output is old until it is run, or the code returns
       if (same.source !== c.source) return { ...c, metadata, outputs: same.outputs, execution_count: same.execution_count }
       return isDeepStrictEqual([metadata, c.extra ?? {}], [same.metadata, same.extra ?? {}]) ? same : { ...same, metadata, extra: c.extra }
@@ -734,6 +740,11 @@ export class NotebookStore extends EventEmitter {
     cells[idx] = { ...cell, outputs }
     this.doc = { ...this.doc, cells }
     this.touch()
+  }
+
+  /** Differs once anything in the notebook changed. */
+  stamp(): string {
+    return `${this.loads}:${this.edits}:${this.doc.filePath ?? ''}`
   }
 
   /** Record a change that must reach the file. */

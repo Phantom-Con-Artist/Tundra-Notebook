@@ -87,7 +87,7 @@ export function diffCells(before: CleanCell[], after: CleanCell[]): CellChange[]
   return changes
 }
 
-function longestRising(xs: number[]): number[] {
+export function longestRising(xs: number[]): number[] {
   const best: number[] = []
   const prev: number[] = []
   const tails: number[] = []

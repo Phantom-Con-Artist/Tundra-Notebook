@@ -6,14 +6,15 @@ import { ago } from '@renderer/lib/vault-view'
 import { Diff } from './Diff'
 import { Outputs } from './outputs/Outputs'
 
-const title = (v: CellVersion): string => `${v.status === 'ok' ? 'Ran' : 'Failed'}${v.durationMs != null ? ` in ${duration(v.durationMs)}` : ''}, ${ago(Date.parse(v.at))}`
+const title = (v: CellVersion): string => `${v.status === 'ok' ? 'Ran' : v.status === 'error' ? 'Failed' : 'Stopped'}${v.durationMs != null ? ` in ${duration(v.durationMs)}` : ''}, ${ago(Date.parse(v.at))}`
 
 /** Two runs of one cell: what changed in the code, and what each printed. */
 export function CompareRuns({ cellId, before, after, close }: { cellId: string; before: CellVersion; after: CellVersion; close: () => void }) {
   const [outs, setOuts] = useState<Array<CellOutput[] | null> | null>(null)
   useEffect(() => {
     let live = true
-    Promise.all([before, after].map((v) => window.tundra.versionOutputs(cellId, v.id))).then((o) => live && setOuts(o), () => live && setOuts([null, null]))
+    setOuts(null)
+    void Promise.all([before, after].map((v) => window.tundra.versionOutputs(cellId, v.id).catch(() => null))).then((o) => live && setOuts(o))
     return () => {
       live = false
     }

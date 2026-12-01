@@ -108,7 +108,7 @@ describe('one answer for a run', () => {
       await runs.start(sess, 'a', 'mcp:t')
       return runs.report(sess, 'a', wait)
     }
-    return { go, runs, sess, calls: () => calls, close: () => sessions.disposeAll() }
+    return { go, runs, sess, coordinator, calls: () => calls, close: () => sessions.disposeAll() }
   }
   const now = async (): Promise<void> => {}
   it('ok, with output', async () => {
@@ -167,6 +167,29 @@ describe('one answer for a run', () => {
     expect(r.nowOutOfDate).toEqual(['cell 2'])
     expect(r.warnings!.join(' ')).toMatch(/used q from cell 3, which has not run[\s\S]*used z, which no cell above defines/)
     t.close()
+  })
+  it('a cell emptied while it runs still tells how that went', async () => {
+    const t = setup([fail], now)
+    const of = { sessionId: t.sess.sessionId, cellId: 'a' }
+    t.coordinator.enqueueCell = async () => {
+      t.coordinator.emit('run_started', { ...of, code: 'a()' })
+      t.sess.store.updateCellSource('a', '', 'user')
+      t.coordinator.emit('run_finished', { ...of, status: 'error' })
+    }
+    expect((await t.go()).report).toMatchObject({ status: 'error', error: { name: 'ValueError' } })
+    t.close()
+  })
+  it('one that became text before its turn did not run', async () => {
+    const t = setup([fail], async () => t.sess.store.replaceCells([{ id: 'a', cell_type: 'markdown', source: 'hi', metadata: {}, execution_count: null, outputs: [] }]))
+    expect((await t.go()).report).toMatchObject({ status: 'ok', output: expect.stringContaining('nothing ran') })
+    t.close()
+  })
+  it('nothing is started in a notebook closed meanwhile', async () => {
+    const t = setup([], now)
+    const start = t.runs.start(t.sess, 'a', 'm')
+    t.close()
+    expect(await start).toBe(false)
+    expect(t.calls()).toBe(0)
   })
   it('two agents at once run a cell once, and a batch is queued whole', async () => {
     const t = setup([], () => new Promise(() => {}))

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CellChange, GitBranch, GitCommit, GitStatus, SetAside } from '@shared/history'
 import * as act from '@renderer/lib/actions'
 import { tilde } from '@renderer/lib/format'
@@ -20,7 +20,7 @@ function Changes({ changes, live }: { changes: CellChange[]; live: boolean }) {
         const key = `${c.kind}-${c.cellId}`
         return (
           <li key={key}>
-            <button type="button" className="version" aria-expanded={open === key} onClick={() => { setOpen(open === key ? null : key); if (number) useUiStore.getState().select(c.cellId) }}>
+            <button type="button" className="version" aria-expanded={c.kind === 'moved' ? undefined : open === key} onClick={() => { setOpen(open === key ? null : key); if (number) useUiStore.getState().select(c.cellId) }}>
               <span className="version-kind">{KIND[c.kind]}</span>
               <code className="grow">{(c.after || c.before).trim().split('\n')[0] || 'empty cell'}</code>
               {number > 0 && <span className="meta">cell {number}</span>}
@@ -37,7 +37,7 @@ function Commit({ commit, restore }: { commit: GitCommit; restore: (c: GitCommit
   const [open, setOpen] = useState(false)
   const [changes, setChanges] = useState<CellChange[] | null>(null)
   useEffect(() => {
-    if (open && !changes) void act.guard(window.tundra.gitChangesIn(commit.hash)).then((c) => setChanges(c ?? []))
+    if (open && !changes) void act.guard(window.tundra.gitChangesIn(commit.hash)).then((c) => (c ? setChanges(c) : setOpen(false)))
   }, [open, changes, commit.hash])
   return (
     <li>
@@ -75,23 +75,24 @@ export function GitPanel() {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
 
+  const latest = useRef(0)
   const refresh = useCallback(async () => {
+    if (!path) return
+    const asked = path
+    const mine = ++latest.current
+    const stale = (): boolean => mine !== latest.current || useNotebookStore.getState().doc?.filePath !== asked
     try {
-      const asked = path
       const s = await window.tundra.gitStatus()
       const [commits, all, aside] = s.root ? await Promise.all([window.tundra.gitLog(), window.tundra.gitBranches(), window.tundra.gitAsides()]) : [[], [], []]
-      if (useNotebookStore.getState().doc?.filePath !== asked) return
+      if (stale()) return
       setStatus(s)
       setLog(commits)
       setBranches(all)
       setAsides(aside)
       setProblem('')
     } catch (err) {
-      setProblem(act.readable(err))
+      if (!stale()) setProblem(act.readable(err))
     }
-  }, [path])
-  useEffect(() => {
-    setMerging(null)
   }, [path])
   useEffect(() => {
     if (!path) return
@@ -122,7 +123,7 @@ export function GitPanel() {
     )
   }
 
-  if (merging) return <MergeReview state={merging} into={status.branch} done={async () => { setMerging(null); await refresh() }} />
+  if (merging) return <MergeReview state={merging} into={status.branch} own={status.path} done={async () => { setMerging(null); await refresh() }} />
 
   const { outside, file } = status
   const setAside = async (): Promise<void> => {
