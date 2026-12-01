@@ -88,14 +88,14 @@ Measure: 68ch, prose only. Standard: WCAG 1.4.4, 1.4.12; sizes in rem. User math
 ## 4. Spatial and layout
 
 Base 4: `--s1` 4, `--s2` 8, `--s3` 12, `--s4` 16, `--s5` 24, `--s6` 32, `--s7` 48, `--s8` 72. Inside a control 8; between a cell's parts 8; between cells 18 (the insert row); between groups 32 to 48. Proximity ratio 3:1.
-Frame: title 44, tabs 44, page, status 36. Margin column 84 for the ring; right gutter 48 for the cell menu; map 26.
+Frame: title 44, tabs 44, page, status 36. Go to stands in the middle of the window, whatever is beside it. The frame's words start on one line, 24 px in. Margin column 84 for the ring; right gutter 48 for the cell menu; map 26.
 Cells stretch to the window (F5). Code, output and prose share one left edge, 21 px inside the panel. Only prose has a measure.
 Hierarchy. Notebook: 1 the cell that needs you or is selected, 2 its ring and word, 3 the truth summary and Run. Vault: 1 the selected notebook's ring and title, 2 the list, 3 places.
 Density: rows of 52 in the Vault, 36 in the palette, code at 22.4 px per line.
 
 ## 5. Negative space
 
-Macro: one ground from edge to edge; regions part by a hairline, not a panel. Micro: 8 px between a control's parts, 4 between a ring and its word.
+Macro: one ground from edge to edge; rows of the frame part by a hairline. Docks are outlined panels set in by 8 px, with the surface's corners (the owner's wish, 2026-12-01). Micro: 8 px between a control's parts, 4 between a ring and its word.
 Focal point: one per view, as above.
 Removed, and where it went: cell outlines (nothing replaced them), cell header bars (the ring and the cell menu), the icon rail (words in the status bar), Save, Cut, Copy, Paste and Fast-forward icons (keys, menus, palette), row rules in the Vault (space), the green accent (ink), the inspector frame (the focal ring).
 
@@ -103,7 +103,7 @@ Removed, and where it went: cell outlines (nothing replaced them), cell header b
 | --- | --- | --- |
 | Font sizes | 8 | 7 roles, and user math |
 | Text colors | 13 | 4 inks, 5 state words, 4 syntax inks |
-| Radii | 3 | control 6, surface 10, round |
+| Radii | 3 | control 8, surface 14, round |
 | Box shadows | 2 | one popover; state halos are pseudo-elements with one recipe |
 | Spacing values | 16 | 8 steps, control heights and optical insets |
 | Focal candidates | 1 | one large text per view |
@@ -124,7 +124,7 @@ No photographs, illustration, 3D or stock icons. `lucide-react` leaves the inter
 
 ## 7. Components
 
-Geometry: controls 6 px, surfaces 10 px, rings round. A shape means a kind of thing, not a style.
+Geometry: controls 8 px, surfaces 14 px, rings round (softened from 6 and 10 at the owner's wish, 2026-12-01). A surface with 6 px of padding holds controls on the same center. A shape means a kind of thing, not a style.
 
 **Cell state**
 
@@ -194,7 +194,8 @@ VS Code's habits kept: Ctrl+P, Ctrl+Shift+P, Ctrl+B, Ctrl+`, F8, change bars in 
 | 1180 and under | preview gives way to a Continue strip | the list needs the room |
 | 1080 and under | menus fold into Menu; Python version hidden | title bar |
 | 760 and under | tabs and actions stack; docks cover the page; map and hints hidden; Vault in one column | the window's own minimum, and zoom |
-| 460 and under | Go to is short; kernel is its ring | 400% zoom of 1280 |
+| 600 and under | Go to is short | the kernel needs the room |
+| 460 and under | kernel is its ring | 400% zoom of 1280 |
 
 Containers: the change note folds by its panel's width. Short height: the page scrolls, frame rows stay. Zoom: Ctrl with plus, minus and 0. Hover only adds; everything is reachable by focus.
 

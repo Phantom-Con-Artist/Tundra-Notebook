@@ -6,6 +6,14 @@ export type AgentId = 'antigravity' | 'claude' | 'codex' | 'muse' | 'opencode' |
 /** `ask` can read the notebook; `edit` can change and run it. */
 export type AgentMode = 'ask' | 'edit'
 
+/** A model's name goes to a program's command line, so it can be neither an option nor two words. */
+export const MODEL_ID = /^[A-Za-z0-9][\w.:/@+[\]-]{0,127}$/
+
+export interface AgentModel {
+  id: string
+  name: string
+}
+
 export interface UsageFields {
   input_tokens: number
   output_tokens: number
@@ -96,6 +104,31 @@ export interface AgentTurn {
   usage?: UsageFields
 }
 
+/** A saved conversation, without its turns. */
+export interface ChatInfo {
+  id: string
+  title: string
+  /** Who answered last. */
+  agentId: AgentId
+  turns: number
+  updatedAt: string
+}
+
+export interface ChatSave {
+  chatId: string
+  notebookId: string
+  title: string
+  agentId: AgentId
+  turns: number
+  thread: string
+}
+
+/** A chat is called by the first thing asked in it. */
+export function titleOfChat(turns: Array<{ prompt: string }>): string {
+  const first = turns.find((t) => t.prompt.trim())?.prompt.trim().replace(/\s+/g, ' ') ?? 'Read the notebook'
+  return first.length <= 80 ? first : `${first.slice(0, 79)}…`
+}
+
 /** An agent touching the notebook, as it happens. `cellId` is null for the whole notebook. */
 export interface AgentActivity {
   id: number
@@ -108,6 +141,8 @@ export interface AgentActivity {
 export interface AgentSend {
   runId: string
   agentId: AgentId
+  /** Null: the agent's own default. */
+  model: string | null
   mode: AgentMode
   prompt: string
   /** The first run in a thread: read the notebook, then ask or wait. */

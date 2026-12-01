@@ -60,8 +60,8 @@
   --gutter: 3rem;
 
   /* Geometry */
-  --r-control: 6px;
-  --r-surface: 10px;
+  --r-control: 8px;
+  --r-surface: 14px;
   --r-round: 50%;
   --pop: 0 14px 44px -14px light-dark(oklch(0.3 0.04 255 / 0.4), oklch(0.05 0.02 264 / 0.8)), 0 0 0 1px var(--line);
 
@@ -369,8 +369,23 @@ kbd {
 .input[aria-invalid="true"] {
   border-color: var(--error-light);
 }
-select.input {
+.select {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.select .input {
   width: auto;
+  appearance: none;
+  padding-right: 34px;
+  cursor: default;
+}
+.select .chev {
+  position: absolute;
+  inset-block: 0;
+  right: 11px;
+  margin-block: auto;
+  pointer-events: none;
 }
 .meta {
   font-size: var(--t-meta);

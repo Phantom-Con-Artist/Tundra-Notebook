@@ -7,7 +7,7 @@
   flex: 1;
 }
 .places {
-  padding: var(--s6) var(--s4) var(--s5) var(--s5);
+  padding: var(--s6) var(--s5) var(--s5);
   overflow-y: auto;
 }
 .places h1 {
@@ -16,10 +16,12 @@
   letter-spacing: -0.012em;
   line-height: 1.05;
   overflow-wrap: anywhere;
+  /* One line of it stands level with the search beside it */
+  padding-block: 0.4rem;
 }
 .places-path {
   display: block;
-  margin: var(--s1) 0 var(--s5);
+  margin: 0 0 var(--s5);
   font: 400 var(--t-meta)/1.4 var(--code);
   color: var(--soft);
   overflow-wrap: anywhere;
@@ -28,7 +30,7 @@
   display: flex;
   justify-content: space-between;
   gap: var(--s2);
-  width: 100%;
+  width: calc(100% + 20px);
   min-height: 32px;
   align-items: center;
   margin-left: -10px;
@@ -41,18 +43,15 @@
 .place[aria-current] {
   font-weight: 680;
 }
-.place[aria-current]::before {
-  content: "";
-  position: absolute;
-}
 .place .count {
   color: var(--faint);
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 .shelf {
   min-width: 0;
   overflow-y: auto;
-  padding: var(--s6) var(--s6) var(--s8) var(--s5);
+  padding: var(--s6) var(--s5) var(--s8);
 }
 /* Stands in for the preview where there is no room for it */
 .resume {
@@ -72,7 +71,12 @@
   stroke-width: 0.9;
 }
 .focal-ring {
+  display: block;
   font-size: 116px;
+}
+/* The drawing has room around its stroke; the stroke is what lines up with the words */
+:is(.focal-ring, .resume .nb-ring) {
+  margin: -0.07em;
 }
 .resume-text {
   min-width: 0;
@@ -95,8 +99,11 @@
 .find .input {
   min-height: 40px;
 }
+.find .button {
+  flex: none;
+}
 .group-name {
-  padding: 0 0 var(--s1);
+  padding: 0 0 var(--s2);
   font-size: var(--t-meta);
   font-weight: 680;
   color: var(--soft);
@@ -164,11 +171,11 @@
   color: var(--soft);
 }
 .row > .icon {
-  margin-right: var(--s2);
+  margin-right: 3px;
 }
 .preview {
   width: clamp(320px, 31vw, 460px);
-  padding: var(--s6) var(--s6) var(--s5) var(--s4);
+  padding: var(--s6) var(--s5) var(--s5);
   overflow-y: auto;
 }
 .preview h2 {

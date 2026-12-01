@@ -18,6 +18,9 @@ import { EventDispatcher } from './event-dispatcher'
 import { PythonBridgeClient } from './python-bridge-client'
 import { SessionManager } from './session-manager'
 
+/** What a cell with nothing to run ends with, when its turn comes. */
+export const NOTHING_RAN: CellOutput[] = []
+
 interface QueuedExecution {
   executionId: string
   sessionId: string
@@ -414,7 +417,7 @@ export class ExecutionCoordinator extends EventEmitter {
 
     const cell = sess.store.getCell(cellId)
     if (!cell) throw new Error(`Cell '${cellId}' not found in session '${sessionId}'`)
-    if (cell.cell_type !== 'code') return []
+    if (cell.cell_type !== 'code') return NOTHING_RAN
 
     return new Promise<CellOutput[]>((resolve, reject) => {
       const item: QueuedExecution = {
@@ -488,7 +491,7 @@ export class ExecutionCoordinator extends EventEmitter {
       }
       if (cell.cell_type !== 'code' || !cell.source.trim()) {
         this.activeBySession.delete(sessionId)
-        next.resolve([])
+        next.resolve(NOTHING_RAN)
         this.emit('queue_changed', sessionId)
         void this.drainNext(sessionId)
         return

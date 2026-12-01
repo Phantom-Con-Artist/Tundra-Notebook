@@ -6,13 +6,12 @@
   flex: none;
   min-height: 0;
   width: 288px;
-}
-.dock-left {
-  border-right-width: 1px;
+  margin: var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-surface);
 }
 .dock-right {
   width: clamp(340px, 36vw, 560px);
-  border-left-width: 1px;
 }
 .dock-head {
   display: flex;
@@ -20,9 +19,20 @@
   gap: var(--s1);
   min-height: 48px;
   padding: 0 var(--s2) 0 var(--s4);
+  container-type: inline-size;
+}
+/* A cut-off word says less than none; it is still read out */
+@container (max-width: 380px) {
+  .dock-right .dock-head h2 {
+    color: transparent;
+    text-overflow: clip;
+  }
 }
 .dock-head h2 {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: var(--t-ui);
   font-weight: 680;
 }
@@ -33,6 +43,7 @@
   min-height: 0;
   overflow-y: auto;
   padding: 0 var(--s4) var(--s5);
+  border-radius: 0 0 calc(var(--r-surface) - 1px) calc(var(--r-surface) - 1px);
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
 }
@@ -144,5 +155,6 @@
   min-height: 0;
   overflow: hidden;
   padding: var(--s2) 0 var(--s2) var(--s3);
+  border-radius: 0 0 calc(var(--r-surface) - 1px) calc(var(--r-surface) - 1px);
   background: var(--lit);
 }

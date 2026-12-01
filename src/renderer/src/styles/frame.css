@@ -5,16 +5,31 @@
   grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
   height: 100dvh;
   min-width: 0;
+  overflow: hidden;
   background: var(--ground);
 }
 .title {
+  display: grid;
+  /* Equal sides, so Go to stands in the middle of the window whatever stands beside it */
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, min(400px, 34vw)) minmax(max-content, 1fr);
+  align-items: stretch;
+  gap: var(--s3);
+  min-height: 44px;
+  user-select: none;
+  -webkit-app-region: drag;
+}
+.title-start,
+.title-end {
   display: flex;
   align-items: center;
   gap: var(--s3);
-  min-height: 44px;
-  padding-left: var(--s3);
-  user-select: none;
-  -webkit-app-region: drag;
+  min-width: 0;
+}
+.title-start {
+  padding-left: 17px;
+}
+.title-end {
+  justify-content: flex-end;
 }
 .title :is(button, nav) {
   -webkit-app-region: no-drag;
@@ -54,10 +69,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--s3);
-  flex: 0 1 400px;
+  align-self: center;
   min-width: 0;
   min-height: 32px;
-  margin-inline: auto;
   padding: 0 var(--s3);
   border-radius: var(--r-control);
   color: var(--soft);
@@ -103,6 +117,8 @@
   align-self: stretch;
 }
 .window-controls button {
+  position: relative;
+  isolation: isolate;
   display: grid;
   place-items: center;
   width: 44px;
@@ -115,13 +131,25 @@
   stroke: currentColor;
   stroke-width: 1.2;
 }
+/* The whole corner can be pressed; the light on it is rounded */
+.window-controls button::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 6px;
+  border-radius: var(--r-control);
+}
 .window-controls button:hover {
-  background: var(--hover);
   color: var(--ink);
 }
+.window-controls button:hover::before {
+  background: var(--hover);
+}
 .window-controls .window-close:hover {
-  background: var(--error-light);
   color: var(--lit);
+}
+.window-controls .window-close:hover::before {
+  background: var(--error-light);
 }
 
 .bar {
@@ -129,7 +157,7 @@
   align-items: stretch;
   gap: var(--s5);
   min-height: 44px;
-  padding: 0 var(--s3);
+  padding: 0 14px;
   border-bottom-width: 1px;
 }
 .tabs {
@@ -174,6 +202,7 @@
   position: absolute;
   inset: auto 0 0;
   height: 2px;
+  border-radius: 2px 2px 0 0;
   background: var(--ink);
 }
 .tab-close {
@@ -251,7 +280,7 @@
   align-items: center;
   gap: var(--s3);
   min-height: 36px;
-  padding: 0 var(--s2);
+  padding: 0 var(--s4);
   overflow: hidden;
   border-top-width: 1px;
   font-size: var(--t-meta);
@@ -302,6 +331,7 @@
   display: none;
 }
 .app[data-view="vault"] .status-mode {
+  padding-left: var(--s2);
   border-left: 0;
 }
 .status-system {
@@ -327,7 +357,7 @@
 
 /* --------------------------------------------------- The app around the frame */
 
-html[data-platform="darwin"] .title {
+html[data-platform="darwin"] .title-start {
   padding-left: 84px;
 }
 html:not([data-maximized="true"]):not([data-platform="darwin"]) .app {

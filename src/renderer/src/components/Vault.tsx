@@ -8,7 +8,7 @@ import { provideVaultActions } from '@renderer/lib/vault-actions'
 import { ago, filterNotebooks, folders, groupRows, saved, type VaultSort } from '@renderer/lib/vault-view'
 import { useNotebookStore } from '@renderer/stores/notebook-store'
 import { useUiStore } from '@renderer/stores/ui-store'
-import { DotsIcon } from './Icons'
+import { Chevron, DotsIcon } from './Icons'
 import { Item, Line } from './Menus'
 import { ResizeHandle } from './ResizeHandle'
 import { layerArcs, NotebookRing, Ring } from './Ring'
@@ -328,11 +328,11 @@ export function Vault() {
                 }
               }}
             />
-            <select className="input" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as VaultSort)}>
+            <span className="select"><select className="input" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as VaultSort)}>
               <option value="modified">Last changed</option>
               <option value="opened">Last opened</option>
               <option value="name">Name</option>
-            </select>
+            </select><Chevron /></span>
             <button type="button" className="button framed" onClick={() => void act.newNotebook(folder)}>New notebook</button>
           </div>
         )}

@@ -1,8 +1,9 @@
 import { execFile } from 'child_process'
 import { randomUUID } from 'crypto'
-import { existsSync, promises as fs } from 'fs'
-import { basename, dirname, isAbsolute, join, relative, sep } from 'path'
+import { existsSync, lstatSync, promises as fs } from 'fs'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'path'
 import type { CellChange, GitCommit, GitStatus } from '@shared/history'
+import { assertOwn } from './git-home'
 import { cellsOf, cleanNotebook, diffCells, text } from './notebook-clean'
 import { copyPath, PyCopy } from './py-copy'
 
@@ -198,7 +199,7 @@ export class GitService {
     // The .ipynb stays on disk, and an earlier name is gone; git keeps the .nb.py in their place
     const drop: string[] = []
     if (next.kind === 'py' && head) {
-      for (const p of [place.path, ...place.earlier.filter((e) => e !== path && !existsSync(join(root, e)))]) {
+      for (const p of [place.path, ...place.earlier.filter((e) => e !== path && this.gone(place, e))]) {
         if ((await this.blobAt(root, head, p)) !== null) drop.push(p)
       }
     }
@@ -245,13 +246,9 @@ export class GitService {
       throw err
     }
     const root = await fs.realpath(top)
-    // A repository can claim any folder as its own. It is only believed about the one it is in
-    const common = (await this.git(dir, ['rev-parse', '--git-common-dir'])).trim()
+    const [gitDir, common] = (await this.git(dir, ['rev-parse', '--absolute-git-dir', '--git-common-dir'])).trim().split('\n')
     const claimed = (await this.git(dir, ['config', '--get-all', 'core.worktree']).catch(() => '')).trim()
-    if (claimed) {
-      const home = await fs.realpath(isAbsolute(common) ? common : join(dir, common))
-      if (home !== join(root, '.git')) throw new Error('This repository claims a folder outside its own, so Tundra does not use it.')
-    }
+    await assertOwn(root, await fs.realpath(gitDir), await fs.realpath(resolve(dir, common)), claimed !== '')
     const rel = relative(root, real)
     // A repository can claim a working folder elsewhere
     if (!rel || rel.startsWith('..') || isAbsolute(rel)) return null
@@ -321,10 +318,16 @@ export class GitService {
     for (const path of this.copy ? [place.pyPath, ...place.earlier] : []) {
       const py = await this.blobAt(place.root, hash, path)
       // An earlier name may belong to another notebook by now
-      if (py !== null && (path === place.pyPath || !existsSync(join(place.root, path)))) return { kind: 'py', path, blob: py, raw: await this.copy!.read(py) }
+      if (py !== null && (path === place.pyPath || this.gone(place, path))) return { kind: 'py', path, blob: py, raw: await this.copy!.read(py) }
     }
     const raw = await this.blobAt(place.root, hash, place.path)
     return raw === null ? null : { kind: 'ipynb', path: place.path, blob: raw, raw }
+  }
+
+  /** An earlier name nothing has any more. Where case does not matter, the new name answers to it. */
+  private gone(place: Place, earlier: string): boolean {
+    const [a, b] = [earlier, place.pyPath].map((p) => lstatSync(join(place.root, p), { throwIfNoEntry: false }))
+    return !a || (b !== undefined && a.dev === b.dev && a.ino === b.ino)
   }
 
   blobAt(root: string, hash: string, path: string): Promise<string | null> {

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { CellTypeSchema, TundraNotebookMetadataSchema } from './nbformat'
+import { MODEL_ID } from '../agent'
 
 export const ServerAddressSchema = z.string().min(1).max(8000)
 export const FilePathSchema = z.string().min(1).max(4096)
@@ -111,15 +112,26 @@ export const ExportFormatSchema = z.enum(['py', 'html', 'pdf', 'md', 'ipynb'])
 export const ExportHtmlSchema = z.string().max(256 * 1024 * 1024)
 export const CliIdSchema = z.string().regex(/^[a-z]{1,32}$/)
 export const RunIdSchema = z.string().regex(/^[\w-]{1,64}$/)
+export const AgentIdSchema = z.enum(['antigravity', 'claude', 'codex', 'muse', 'opencode', 'grok'])
 export const AgentSendSchema = z.object({
   runId: RunIdSchema,
-  agentId: z.enum(['antigravity', 'claude', 'codex', 'muse', 'opencode', 'grok']),
+  agentId: AgentIdSchema,
+  model: z.string().regex(MODEL_ID).nullable(),
   mode: z.enum(['ask', 'edit']),
   prompt: z.string().max(50_000),
   opening: z.boolean(),
   history: z
-    .array(z.object({ prompt: z.string().max(50_000), answer: z.string().max(200_000), agentId: z.enum(['antigravity', 'claude', 'codex', 'muse', 'opencode', 'grok']) }))
+    .array(z.object({ prompt: z.string().max(50_000), answer: z.string().max(200_000), agentId: AgentIdSchema }))
     .max(40),
   cellId: CellIdSchema.nullable()
 })
-export const AgentThreadSchema = z.string().max(4_000_000)
+export const ChatIdSchema = z.string().regex(/^[\w-]{1,64}$/)
+export const ChatTitleSchema = z.string().trim().min(1).max(200)
+export const ChatSaveSchema = z.object({
+  chatId: ChatIdSchema,
+  notebookId: CellIdSchema,
+  title: ChatTitleSchema,
+  agentId: AgentIdSchema,
+  turns: z.number().int().min(1).max(1000),
+  thread: z.string().max(4_000_000)
+})

@@ -126,6 +126,7 @@ class ExecutionTracker:
     iopub_idle: bool = False
     shell_status: Optional[str] = None
     memory: Optional[dict[str, int]] = None
+    asked: bool = False
 
 
 class KernelSession:
@@ -445,7 +446,7 @@ class KernelSession:
             status = content.get("status", "ok")
             tracker.shell_status = status if status in ("ok", "error", "abort") else "ok"
             if status == "ok":
-                tracker.memory = self._added(_answer(content, "tundra_mem") if self.ask_memory else self._read_from_here())
+                tracker.memory = self._added(_answer(content, "tundra_mem") if tracker.asked else None if self.ask_memory else self._read_from_here())
             else:
                 # What a failed run left must not be told of the next one. This is asked before that can start
                 self._look_again()
@@ -520,6 +521,7 @@ class KernelSession:
             cell_id=cell_id,
             execution_id=execution_id,
             started_at=time.monotonic(),
+            asked=self.ask_memory,
         )
         emit_event(
             "execution_started",
@@ -547,7 +549,6 @@ class KernelSession:
             return {"matches": [], "cursorStart": cursor_pos, "cursorEnd": cursor_pos}
 
     def _added(self, now: Any) -> Optional[dict[str, int]]:
-        self.look_id = None
         was, self.held = self.held, now if isinstance(now, dict) else None
         if not was or not self.held:
             return None

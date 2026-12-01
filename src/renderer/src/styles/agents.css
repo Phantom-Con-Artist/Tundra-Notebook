@@ -10,7 +10,7 @@
 }
 .head-toggle {
   min-height: 28px;
-  padding: 0 var(--s2);
+  padding: 0 7px;
   border-radius: var(--r-control);
   color: var(--soft);
 }
@@ -42,7 +42,7 @@
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
 }
-.chat-start {
+.chat-start > p {
   max-width: 52ch;
 }
 .chat-agents {
@@ -57,6 +57,32 @@
   min-height: 40px;
   padding: 0 10px;
   border-radius: var(--r-control);
+}
+.chat-agent-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+.model-chip {
+  flex: none;
+  max-width: 46%;
+  color: var(--soft);
+}
+.composer .model-chip {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+.model-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-chip .chev {
+  flex: none;
+}
+.model-menu {
+  max-width: min(420px, 94vw);
 }
 .chat-agent:hover:not(:disabled) {
   background: var(--hover);
@@ -185,11 +211,27 @@
   color: var(--faint);
   opacity: 1;
 }
+.composer textarea:placeholder-shown {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .composer-bar {
   display: flex;
+  align-items: flex-end;
+  gap: var(--s2);
+}
+/* What goes with the message may wrap; Send keeps its corner */
+.composer-with {
+  display: flex;
+  flex: 1;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s1);
+  min-width: 0;
+}
+.composer-bar > .button {
+  flex: none;
 }
 .chip {
   display: inline-flex;
@@ -231,13 +273,13 @@
   inset: -4px;
   overflow: hidden;
   padding: 2.5px;
-  border-radius: 13px;
+  border-radius: calc(var(--r-surface) + 3px);
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
 .agent-halo > i:first-child {
   inset: -9px;
   padding: 8px;
-  border-radius: 17px;
+  border-radius: calc(var(--r-surface) + 7px);
   filter: blur(6px);
   opacity: 0.75;
 }
@@ -312,4 +354,69 @@
   max-height: 260px;
   border-radius: var(--r-control);
   background: oklch(0.993 0.0035 85);
+}
+
+/* ------------------------------------------------------------- Chats that are kept */
+
+.chat-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 0 var(--s3) var(--s2) var(--s2);
+}
+.chat-bar .chip {
+  flex: none;
+}
+.chat-bar .chip:disabled {
+  color: var(--faint);
+  background: none;
+}
+.chat-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-meta);
+  font-weight: 600;
+}
+.chats > :is(.input, .meta) {
+  margin-bottom: var(--s3);
+}
+.chat-rows {
+  margin: 0 -10px;
+}
+.chat-row {
+  display: flex;
+  align-items: center;
+  border-radius: var(--r-control);
+}
+.chat-row:hover {
+  background: var(--hover);
+}
+.chat-row > .icon {
+  margin-right: 2px;
+}
+.chat-row-main {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: var(--s3);
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: inherit;
+}
+.chat-row-main > .meta {
+  flex: none;
+}
+.chat-row-main[aria-current] .grow {
+  font-weight: 650;
+}
+.chat-row-main:disabled {
+  color: var(--faint);
+}
+.chat-continue {
+  margin-top: var(--s5);
 }

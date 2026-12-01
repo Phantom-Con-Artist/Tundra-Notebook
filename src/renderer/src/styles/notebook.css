@@ -279,6 +279,7 @@
 .trace {
   padding-left: var(--s3);
   border-left: 2px solid var(--error-light);
+  border-radius: 2px;
 }
 .foot {
   padding: 2px 0 0 21px;

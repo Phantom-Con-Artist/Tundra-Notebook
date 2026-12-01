@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron'
 import type { TundraEvent } from '@shared/contracts/events'
 import type { CellState, DisciplineSnapshot } from '@shared/discipline'
-import type { AgentActivity, AgentChange, AgentEvent, AgentSend } from '@shared/agent'
+import type { AgentActivity, AgentChange, AgentEvent, AgentId, AgentModel, AgentSend, ChatInfo, ChatSave } from '@shared/agent'
 import type { KernelMemory, VariableDetail } from '@shared/memory'
 import type { CellChange, CellConflict, CellVersion, DeletedCell, ExportResult, GitBranch, GitCommit, GitStatus, MergeChoices, MergePreview, SetAside } from '@shared/history'
 import type { DocumentUpdate } from '@shared/doc-patch'
@@ -111,9 +111,13 @@ export const tundraApi = {
 
   // Agent chat
   agentSend: (send: AgentSend): Promise<void> => ipcRenderer.invoke('agent:send', send),
+  agentModels: (id: AgentId): Promise<AgentModel[]> => ipcRenderer.invoke('agent:models', id),
   agentCancel: (runId: string): Promise<void> => ipcRenderer.invoke('agent:cancel', runId),
-  agentLoad: (notebookId: string): Promise<string | null> => ipcRenderer.invoke('agent:load', notebookId),
-  agentSave: (notebookId: string, thread: string): Promise<void> => ipcRenderer.invoke('agent:save', notebookId, thread),
+  agentChats: (notebookId: string): Promise<ChatInfo[]> => ipcRenderer.invoke('agent:chats', notebookId),
+  agentLoad: (chatId: string): Promise<string | null> => ipcRenderer.invoke('agent:load', chatId),
+  agentSave: (chat: ChatSave): Promise<void> => ipcRenderer.invoke('agent:save', chat),
+  agentRenameChat: (chatId: string, title: string): Promise<void> => ipcRenderer.invoke('agent:rename-chat', chatId, title),
+  agentDeleteChat: (chatId: string): Promise<void> => ipcRenderer.invoke('agent:delete-chat', chatId),
   onAgentEvent: (cb: (event: AgentEvent) => void): (() => void) => {
     const handler = (_e: Electron.IpcRendererEvent, ev: AgentEvent) => cb(ev)
     ipcRenderer.on('agent:event', handler)

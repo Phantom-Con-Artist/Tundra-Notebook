@@ -15,6 +15,9 @@
   .menu-compact {
     display: inline-flex;
   }
+  .title {
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, min(400px, 38vw)) minmax(max-content, 1fr);
+  }
   .kernel-env {
     display: none;
   }
@@ -47,11 +50,20 @@
     padding-block: var(--s1);
     flex-wrap: wrap;
   }
+  .dock,
+  .places {
+    max-width: none;
+  }
+  .places > .resize {
+    display: none;
+  }
   .dock {
     position: absolute;
     inset: 0;
     z-index: 20;
     width: auto;
+    margin: 0;
+    border-radius: 0;
     background: var(--ground);
     border: 0;
   }
@@ -61,7 +73,7 @@
   }
   .places,
   .shelf {
-    padding: var(--s5) var(--s4);
+    padding: var(--s5);
     overflow: visible;
   }
   /* The list is what people come for, so the places above it stay short */
@@ -87,7 +99,7 @@
     width: auto;
     white-space: nowrap;
     margin-left: 0;
-    padding-left: 10px !important;
+    padding-inline: 10px !important;
   }
   .places-acts {
     margin: 0 0 0 auto;
@@ -106,8 +118,14 @@
   .resume .nb-ring {
     font-size: 72px;
   }
+  .places h1 {
+    padding-block: 0;
+  }
   .find {
     flex-wrap: wrap;
+  }
+  .find .button {
+    margin-left: auto;
   }
   .row-main {
     grid-template-columns: 34px minmax(0, 1fr);
@@ -129,23 +147,31 @@
     text-align: center;
   }
 }
-@media (max-width: 460px) {
-  .title {
-    gap: var(--s1);
-    padding-left: var(--s1);
-  }
-  .title > :is(.menu-trigger, .kernel, .goto) {
-    padding-inline: var(--s2);
-  }
-  .goto {
-    flex: none;
-    margin-inline: auto;
-  }
+@media (max-width: 600px) {
   .goto-long {
     display: none;
   }
   .goto-short {
     display: inline;
+  }
+}
+@media (max-width: 460px) {
+  .title {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--s1);
+  }
+  .title-start,
+  .title-end {
+    gap: var(--s1);
+  }
+  .title-start {
+    padding-left: 9px;
+  }
+  .title :is(.menu-trigger, .kernel, .goto) {
+    padding-inline: var(--s2);
+  }
+  .goto {
+    justify-self: center;
   }
   .kernel span {
     display: none;

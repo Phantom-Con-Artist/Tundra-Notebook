@@ -317,6 +317,7 @@ export class NotebookStore extends EventEmitter {
   async saveFile(targetPath?: string): Promise<NotebookDocument> {
     // One write at a time; an earlier failure is that caller's to report
     while (this.saveInFlight) await this.saveInFlight.catch(() => {})
+    if (this.disposed) throw new Error('This notebook was closed, so nothing was written.')
     const task = this.performAtomicSave(targetPath)
     this.saveInFlight = task
     try {
@@ -744,7 +745,7 @@ export class NotebookStore extends EventEmitter {
 
   /** Differs once anything in the notebook changed. */
   stamp(): string {
-    return `${this.loads}:${this.edits}:${this.doc.filePath ?? ''}`
+    return `${this.disposed}:${this.loads}:${this.edits}:${this.doc.filePath ?? ''}`
   }
 
   /** Record a change that must reach the file. */
@@ -757,6 +758,6 @@ export class NotebookStore extends EventEmitter {
 
   private emitChange(): void {
     this.doc = { ...this.doc, revision: ++this.revision }
-    this.emit('change', this.doc)
+    if (!this.disposed) this.emit('change', this.doc)
   }
 }

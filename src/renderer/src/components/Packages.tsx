@@ -57,19 +57,26 @@ export function Packages() {
   const [busy, setBusy] = useState('')
   const [log, setLog] = useState('')
   const [open, setOpen] = useState<Record<Use, boolean>>({ used: true, needed: false, idle: false })
+  const notebook = useNotebookStore((s) => `${s.doc?.id} ${s.doc?.filePath}`)
   const current = useRef(python)
   current.current = python
+  const latest = useRef(0)
 
   /** Answers for an environment no longer shown are dropped. */
   const refresh = useCallback(async () => {
     if (!python) return
+    const mine = ++latest.current
     const found = await guard(window.tundra.packageMap(python))
-    if (found && current.current === python) setMap(found)
-  }, [python])
+    if (found && mine === latest.current && current.current === python) setMap(found)
+    // The files beside the notebook count too, so another notebook is asked about anew
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [python, notebook])
   useEffect(() => {
     setMap(null)
     setLog('')
-  }, [python])
+    setQuery('')
+    latest.current++
+  }, [python, notebook])
   useEffect(() => {
     const t = setTimeout(() => void refresh(), 200)
     return () => clearTimeout(t)

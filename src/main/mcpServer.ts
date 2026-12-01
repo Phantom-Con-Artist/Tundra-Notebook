@@ -731,6 +731,7 @@ export class TundraMcpServer extends EventEmitter {
         try {
           if (hasConflictMarks(python)) return text('This text holds merge conflict marks. Resolve them first.', true)
           const r = await this.arctic.convertFromPy(python)
+          if (sess.store.disposed) return text('The notebook was closed meanwhile. Nothing was changed.', true)
           const before = sess.store.getDocument().cells
           if (wholeVersion(before) !== version) return text('The notebook changed since you read it. Read it again, then retry. Nothing was changed.', true)
           const was = new Map(before.map((c) => [c.id, c]))
@@ -879,6 +880,7 @@ export class TundraMcpServer extends EventEmitter {
         try {
           const read = sess.store.getDocument().cells
           const r = await this.renamer(sess, from, to)
+          if (sess.store.disposed) return text('The notebook was closed meanwhile. Nothing was changed.', true)
           if (r.problems.length) return text({ renamed: false, problems: r.problems, notes: r.notes }, true)
           if (!r.cells.length) return text(`No code uses the name ${from}.`, true)
           const now = sess.store.getDocument().cells

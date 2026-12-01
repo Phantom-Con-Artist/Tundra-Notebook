@@ -8,8 +8,11 @@ import { diffDocument } from '@shared/doc-patch'
 import type { ExportResult } from '@shared/history'
 import type { InputRequestEvent, NotebookDocument, TundraNotebookMetadata } from '@shared/types'
 import {
+  AgentIdSchema,
   AgentSendSchema,
-  AgentThreadSchema,
+  ChatIdSchema,
+  ChatSaveSchema,
+  ChatTitleSchema,
   CellVersionArgsSchema,
   CliIdSchema,
   VariableNamesSchema,
@@ -52,6 +55,7 @@ import { cliPath, connectCli, connectCommand, discoverInstalledClis } from './cl
 import { TundraMcpServer } from './mcpServer'
 import { PtyManager } from './ptyManager'
 import { AgentChat } from './services/agent-chat'
+import { listModels } from './services/agent-models'
 import { CellHistory } from './services/cell-history'
 import { CodeAnalyzer } from './services/code-analyzer'
 import { DisciplineService } from './services/discipline-service'
@@ -519,7 +523,8 @@ function registerIpc(): void {
     const at = doc.cells.findIndex((c) => c.id === send.cellId)
     agentStarting = true
     try {
-      await writeMcpUrl(() => mcpUrl)
+      await writeMcpUrl(() => (quitting ? null : mcpUrl))
+      if (quitting) return
       agentChat.send({
         ...send,
         binary,
@@ -535,14 +540,20 @@ function registerIpc(): void {
       void saveMcpUrl()
     }
   })
+  ipcMain.handle('agent:models', (_e, id: unknown) => {
+    const agent = parseOrThrow(AgentIdSchema, id, 'agent:models')
+    const binary = cliPath(agent)
+    if (!binary) throw new Error('That agent was not found on this machine.')
+    return listModels(agent, binary)
+  })
   ipcMain.handle('agent:cancel', (_e, runId: unknown) => agentChat.cancel(parseOrThrow(RunIdSchema, runId, 'agent:cancel')))
-  ipcMain.handle('agent:load', (_e, notebookId: unknown) => persistence.getAgentThread(parseOrThrow(CellIdSchema, notebookId, 'agent:load')))
-  ipcMain.handle('agent:save', (_e, notebookId: unknown, thread: unknown) =>
-    persistence.saveAgentThread(
-      parseOrThrow(CellIdSchema, notebookId, 'agent:save.notebookId'),
-      parseOrThrow(AgentThreadSchema, thread, 'agent:save.thread')
-    )
+  ipcMain.handle('agent:chats', (_e, notebookId: unknown) => persistence.listChats(parseOrThrow(CellIdSchema, notebookId, 'agent:chats')))
+  ipcMain.handle('agent:load', (_e, chatId: unknown) => persistence.getChat(parseOrThrow(ChatIdSchema, chatId, 'agent:load')))
+  ipcMain.handle('agent:save', (_e, chat: unknown) => persistence.saveChat(parseOrThrow(ChatSaveSchema, chat, 'agent:save')))
+  ipcMain.handle('agent:rename-chat', (_e, chatId: unknown, title: unknown) =>
+    persistence.renameChat(parseOrThrow(ChatIdSchema, chatId, 'agent:rename-chat.chatId'), parseOrThrow(ChatTitleSchema, title, 'agent:rename-chat.title'))
   )
+  ipcMain.handle('agent:delete-chat', (_e, chatId: unknown) => persistence.deleteChat(parseOrThrow(ChatIdSchema, chatId, 'agent:delete-chat')))
   ipcMain.handle('cli:connect-command', (_e, id: unknown) => {
     const c = connectCommand(parseOrThrow(CliIdSchema, id, 'cli:connect-command'), stdioProxyPath())
     return c ? [c.command, ...c.args].join(' ') : null
@@ -926,6 +937,8 @@ async function tearDown(): Promise<void> {
   quitting = true
   await sessions.flushAll()
   for (const id of [...followers.keys()]) await followNow(id)
+  // Nothing more is asked of what is taken down next
+  await mcpServer.stop()
   sessions.disposeAll()
   ptyManager.kill()
   agentChat.dispose()
@@ -936,7 +949,6 @@ async function tearDown(): Promise<void> {
   discipline.dispose()
   analyzer.dispose()
   arctic.dispose()
-  await mcpServer.stop()
   persistence.close()
 }
 let tornDown: Promise<void> | null = null

@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { execFileSync } from 'child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'fs'
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { Arctic } from '../src/main/services/arctic'
@@ -158,10 +158,91 @@ describe('branches', () => {
         mkdirSync(join(dir, 'else'))
         symlinkSync(join(dir, 'else'), link)
       }
-      await git.ignoreNotebook(nb())
+      await git.ignoreNotebook(nb()).catch(() => {})
     }
     expect(readFileSync(join(dir, 'precious.txt'), 'utf8')).toBe('keep')
     expect(existsSync(join(dir, 'else/exclude'))).toBe(false)
+  })
+  it('a folder cannot borrow the repository of another', async () => {
+    const other = sh('rev-parse', 'HEAD')
+    const borrowed = (make: (d: string) => void): string => {
+      const d = mkdtempSync(join(dir, 'evil-'))
+      writeFileSync(join(d, 'x.ipynb'), raw('a=1'))
+      make(d)
+      return join(d, 'x.ipynb')
+    }
+    for (const [why, make] of Object.entries<(d: string) => void>({
+      file: (d) => writeFileSync(join(d, '.git'), `gitdir: ${join(dir, '.git')}\n`),
+      link: (d) => symlinkSync(join(dir, '.git'), join(d, '.git')),
+      commondir: (d) => {
+        mkdirSync(join(d, '.git'))
+        writeFileSync(join(d, '.git/HEAD'), 'ref: refs/heads/main\n')
+        writeFileSync(join(d, '.git/commondir'), `${join(dir, '.git')}\n`)
+      },
+      'worktree of it': (d) => {
+        mkdirSync(join(d, 'meta/worktrees/w'), { recursive: true })
+        writeFileSync(join(d, '.git'), 'gitdir: meta/worktrees/w\n')
+        writeFileSync(join(d, 'meta/worktrees/w/HEAD'), 'ref: refs/heads/main\n')
+        writeFileSync(join(d, 'meta/worktrees/w/gitdir'), `${join(d, '.git')}\n`)
+        writeFileSync(join(d, 'meta/worktrees/w/commondir'), `${join(dir, '.git')}\n`)
+      }
+    })) {
+      const path = borrowed(make)
+      await expect(git.place(path), why).rejects.toThrow('outside')
+      expect((await git.status(path, raw('a=1'), dir)).blocked, why).toContain('outside')
+      await expect(git.commit(path, raw('a=1'), 'm'), why).rejects.toThrow()
+    }
+    expect(sh('rev-parse', 'HEAD')).toBe(other)
+  })
+  it('nothing inside its git folder may lead elsewhere', async () => {
+    for (const at of ['refs', 'refs/heads', 'refs/heads/deep', 'objects', 'objects/zz', 'logs', 'logs/HEAD', 'index', 'config', 'info']) {
+      const d = mkdtempSync(join(dir, 'evil-'))
+      execFileSync('git', ['init', '-q'], { cwd: d })
+      writeFileSync(join(d, 'x.ipynb'), raw('a=1'))
+      const elsewhere = mkdtempSync(join(dir, 'else-'))
+      mkdirSync(join(d, '.git/logs'), { recursive: true })
+      const file = at === 'index' || at === 'config' || at === 'logs/HEAD'
+      if (at === 'config') renameSync(join(d, '.git/config'), join(elsewhere, 'f'))
+      else {
+        rmSync(join(d, '.git', at), { recursive: true, force: true })
+        if (file) writeFileSync(join(elsewhere, 'f'), '')
+        if (at === 'refs') mkdirSync(join(elsewhere, 'heads'))
+      }
+      symlinkSync(file ? join(elsewhere, 'f') : elsewhere, join(d, '.git', at))
+      await expect(git.place(join(d, 'x.ipynb')), at).rejects.toThrow('outside')
+    }
+  })
+  it('a submodule, a worktree of it, and a git folder kept apart inside are its own', async () => {
+    const lib = mkdtempSync(join(dir, 'lib-'))
+    const at = (cwd: string, ...args: string[]): string => execFileSync('git', ['-c', 'protocol.file.allow=always', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    at(lib, 'init', '-q')
+    at(lib, 'commit', '-q', '--allow-empty', '-m', 'lib')
+    sh('-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', lib, 'sub')
+    const tree = join(dir, 'sub-tree')
+    at(join(dir, 'sub'), 'worktree', 'add', '-q', tree)
+    const apart = mkdtempSync(join(dir, 'apart-'))
+    at(apart, 'init', '-q', `--separate-git-dir=${join(apart, 'meta')}`)
+    for (const d of [join(dir, 'sub'), tree, apart]) {
+      const path = join(d, 'x.ipynb')
+      writeFileSync(path, raw('a=1'))
+      expect((await git.place(path))?.root).toBe(d)
+      await git.commit(path, raw('a=1'), 'mine')
+      expect(at(d, 'log', '-1', '--format=%s').trim()).toBe('mine')
+    }
+  })
+  it('a name that differs only in case is the same file where the disk says so', async () => {
+    // Two names of one file, as on such a disk
+    const to = join(dir, 'N.ipynb')
+    renameSync(nb(), to)
+    await copy.move(nb(), to)
+    linkSync(join(dir, 'N.nb.py'), py())
+    await git.commit(to, raw('a=1', 'b=2', 'c=33'), 'renamed')
+    expect(sh('ls-tree', '--name-only', 'HEAD').split('\n')).not.toContain('n.nb.py')
+    // Writing it made a new file, which here parts the two
+    rmSync(py())
+    linkSync(join(dir, 'N.nb.py'), py())
+    const first = (await git.log(to)).at(-1)!
+    expect(JSON.parse(await git.show(to, first.hash)).cells).toHaveLength(3)
   })
   it('a switch that cannot finish is taken back', async () => {
     await br.create(nb(), 'x')

@@ -229,6 +229,38 @@ describe('the proxy, when Tundra stops', () => {
   })
 })
 
+describe('the proxy, for an agent of the newer protocol', () => {
+  it('sends it on to initialize, and passes no error that is nobody\'s', async () => {
+    const seen: string[] = []
+    const srv = http.createServer((req, res) => {
+      let b = ''
+      req.on('data', (d) => (b += d))
+      req.on('end', () => {
+        const m = JSON.parse(b)
+        seen.push(m.method)
+        // As Tundra's server answers whatever comes before initialize
+        if (m.method !== 'initialize' && !req.headers['mcp-session-id']) return res.writeHead(400, { 'content-type': 'application/json' }).end('{"jsonrpc":"2.0","error":{"code":-32000,"message":"Bad Request: Server not initialized"},"id":null}')
+        res.writeHead(200, { 'mcp-session-id': 'S', 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: {} }))
+      })
+    })
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r))
+    const p = spawn('node', ['resources/mcp/stdio-proxy.mjs', '--url', `http://127.0.0.1:${(srv.address() as { port: number }).port}/mcp`])
+    let out = ''
+    p.stdout.on('data', (d) => (out += d))
+    // What agy 1.5.21 sends, and a question too early
+    for (const m of ['{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{}}', '{"jsonrpc":"2.0","method":"notifications/roots/list_changed","params":{}}', '{"jsonrpc":"2.0","id":2,"method":"tools/list"}', '{"jsonrpc":"2.0","id":3,"method":"initialize"}', '{"jsonrpc":"2.0","id":4,"method":"tools/list"}']) p.stdin.write(`${m}\n`)
+    await new Promise((r) => setTimeout(r, 900))
+    p.kill()
+    srv.close()
+    const lines = out.trim().split('\n').map((l) => JSON.parse(l))
+    expect(seen).toEqual(['tools/list', 'initialize', 'tools/list'])
+    expect(lines.map((l) => l.id)).toEqual([1, 2, 3, 4])
+    expect(lines[0].error.code).toBe(-32601)
+    expect(lines[1].error).toBeTruthy()
+    expect(lines[3].result).toBeTruthy()
+  })
+})
+
 describe('untrusted text in the app', () => {
   it('content cannot dress itself as math', () => {
     expect(renderMarkdown('<div class="katex" data-math="" style="position:fixed">x</div>')).not.toContain('style')

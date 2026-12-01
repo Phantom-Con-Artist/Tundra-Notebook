@@ -62,6 +62,7 @@ export interface Launch {
 export interface LaunchRequest {
   agentId: AgentId
   prompt: string
+  model?: string | null
   mode: AgentMode
   /** Files the agent reads Tundra's connection from, for CLIs that take one per run. */
   mcpConfigPath: string
@@ -75,12 +76,13 @@ export interface LaunchRequest {
  */
 export function buildLaunch(r: LaunchRequest): Launch {
   const ask = r.mode === 'ask'
+  const model = r.model ? [`--model=${r.model}`] : []
   const server = { command: 'node', args: [r.proxyPath, '--url', r.mcpUrl] }
   switch (r.agentId) {
     case 'claude':
       return {
         args: [
-          '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+          '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', ...model,
           '--mcp-config', r.mcpConfigPath,
           '--permission-mode', ask ? 'default' : 'acceptEdits',
           '--allowedTools', ask ? ['Read', 'Grep', 'Glob', ...READ_TOOLS.map((t) => `mcp__tundra-notebook__${t}`)].join(',') : 'mcp__tundra-notebook',
@@ -91,7 +93,7 @@ export function buildLaunch(r: LaunchRequest): Launch {
     case 'codex':
       return {
         args: [
-          'exec', '--json', '--skip-git-repo-check', '--sandbox', ask ? 'read-only' : 'workspace-write',
+          'exec', '--json', ...model, '--skip-git-repo-check', '--sandbox', ask ? 'read-only' : 'workspace-write',
           '-c', `mcp_servers.tundra-notebook.command=${JSON.stringify(server.command)}`,
           '-c', `mcp_servers.tundra-notebook.args=${JSON.stringify(server.args)}`,
           '-c', 'mcp_servers.tundra-notebook.default_tools_approval_mode="approve"',
@@ -100,20 +102,20 @@ export function buildLaunch(r: LaunchRequest): Launch {
         env: {}
       }
     case 'antigravity':
-      return { args: [`-p=${r.prompt}`, '--output-format', 'stream-json', '--mode', ask ? 'plan' : 'accept-edits'], env: {} }
+      return { args: [`-p=${r.prompt}`, ...model, '--output-format', 'stream-json', '--mode', ask ? 'plan' : 'accept-edits'], env: {} }
     case 'muse':
       return {
-        args: ['exec', '--json', '--workspace', '.', ...(ask ? ['--disable-write', '--disable-shell'] : []), '--', r.prompt],
+        args: ['exec', '--json', ...model, '--workspace', '.', ...(ask ? ['--disable-write', '--disable-shell'] : []), '--', r.prompt],
         env: {}
       }
     case 'opencode':
       return {
-        args: ['run', '--standalone', '--format', 'json', '--thinking', ...(ask ? ['--agent', 'plan'] : []), '--', r.prompt],
+        args: ['run', '--standalone', '--format', 'json', '--thinking', ...model, ...(ask ? ['--agent', 'plan'] : []), '--', r.prompt],
         env: ask ? { OPENCODE_CONFIG_CONTENT: JSON.stringify(denied()) } : {}
       }
     case 'grok':
       return {
-        args: ['--output-format', 'streaming-messages-json', '--include-partial-messages', '--permission-mode', ask ? 'plan' : 'acceptEdits', `--single=${r.prompt}`],
+        args: ['--output-format', 'streaming-messages-json', ...model, '--include-partial-messages', '--permission-mode', ask ? 'plan' : 'acceptEdits', `--single=${r.prompt}`],
         env: {}
       }
   }

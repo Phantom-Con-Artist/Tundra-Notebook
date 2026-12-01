@@ -7,6 +7,7 @@
 .out-stderr {
   padding-left: var(--s3);
   border-left: 2px solid var(--stale-light);
+  border-radius: 2px;
 }
 .out-image {
   display: block;
@@ -98,6 +99,7 @@
 .prose blockquote {
   padding-left: var(--s4);
   border-left: 2px solid var(--line);
+  border-radius: 2px;
   color: var(--soft);
 }
 .prose table {

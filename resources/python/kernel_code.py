@@ -225,12 +225,13 @@ def model(d, v):
     d['facts'] += [['Parameters', str(count)], ['Trainable', str(trains)], ['Memory', human(held)], ['Device', ', '.join(where) or 'none'], ['Mode', 'training' if v.training else 'evaluating']]
     if len(where) > 1:
         d['warnings'].append('parts are on different devices: ' + ', '.join(where))
-    budget, size, seen = FULL, 0.0, False
+    budget, size, seen, all_seen = FULL, 0.0, False, True
     with torch.no_grad():
         for name, p in ps:
             g = p.grad
             if budget < p.numel() or p.device.type == 'meta':
                 d['notes'].append('Not every weight was looked at.')
+                all_seen = False
                 break
             budget -= int(p.numel())
             bad = int((~torch.isfinite(values_of(p))).sum())
@@ -240,7 +241,8 @@ def model(d, v):
             if g is not None:
                 seen = True
                 size += size_of(g) ** 2
-    if seen or ps:
+    # Of some weights, no size is the whole one, and none is not none
+    if ps and all_seen:
         d['facts'].append(['Gradient size', num(size ** 0.5) if seen else 'none yet'])
     if seen and (size != size or size == float('inf')):
         d['warnings'].append('gradients hold NaN or infinite values')

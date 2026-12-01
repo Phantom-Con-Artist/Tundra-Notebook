@@ -69,6 +69,7 @@ describe.skipIf(!existsSync(ml))('what a kernel says about a value', () => {
     expect(fact(csr, 'Memory')).toMatch(/^\d+ B$/)
     expect(fact(emb, 'Gradient size')).toBe('2.828')
     expect(fact(embw, 'Gradients')).toBe('on, size 2.828')
+    expect([fact(o.torch.part, 'Gradient size'), o.torch.part.notes]).toEqual([undefined, ['Not every weight was looked at.']])
     expect(fact(cgrad, 'Gradients')).toBe('on, size 10')
   })
   it('missing values of a sampled table are of the whole table', () => {

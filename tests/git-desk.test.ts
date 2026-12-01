@@ -123,6 +123,17 @@ describe('typing while git works', () => {
     expect(t.sess.store.getCell('b')!.source).toBe('again')
     expect(await t.desk.asides(t.sess)).toHaveLength(1)
   })
+  it('a tab closed meanwhile writes nothing more', async () => {
+    const { store } = t.sess
+    const stamp = store.stamp()
+    let told = 0
+    store.on('change', () => told++)
+    t.sessions.closeSession(t.sess.sessionId)
+    expect(store.stamp()).not.toBe(stamp)
+    store.updateCellSource('a', 'late', 'user')
+    expect(told).toBe(0)
+    await expect(store.saveFile(nb())).rejects.toThrow('closed')
+  })
   it('a rename meanwhile does not bring the old file back', async () => {
     t.sess.store.updateCellSource('a', 'first', 'user')
     const real = t.sess.store.stamp()

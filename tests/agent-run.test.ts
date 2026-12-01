@@ -8,6 +8,7 @@ import type { CellOutput } from '@shared/types'
 import { AgentRuns } from '../src/main/services/agent-run'
 import { CodeAnalyzer } from '../src/main/services/code-analyzer'
 import { chartText, clipText, forgetOutputs, htmlText, markFiles, readOutputs, settle, writtenFiles } from '../src/main/services/output-reader'
+import { NOTHING_RAN } from '../src/main/services/execution-coordinator'
 import { SessionManager } from '../src/main/services/session-manager'
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
@@ -101,7 +102,7 @@ describe('one answer for a run', () => {
     const sess = sessions.getActiveSession()
     sess.store.replaceCells(['a', 'b', 'c'].map((id) => ({ id, cell_type: 'code' as const, source: `x = 1\n${id}()`, metadata: {}, execution_count: 1, outputs: id === 'a' ? outputs : [] })))
     let calls = 0
-    const coordinator = Object.assign(new EventEmitter(), { enqueueCell: async () => { calls++; await end() } })
+    const coordinator = Object.assign(new EventEmitter(), { enqueueCell: async (): Promise<unknown> => { calls++; return end() } })
     const view = (): DisciplineSnapshot => ({ sessionId: '', notebookId: '', states: { a: { cellId: 'a', state: 'fresh', sourceKey: '', marks: [] } }, checksAvailable: true, historyAvailable: true, ...snapshot })
     const runs = new AgentRuns({ coordinator: coordinator as never, discipline: view, settled: async () => view(), waitingFor: prompt, media: {} })
     const go = async (wait = 2000) => {
@@ -180,8 +181,16 @@ describe('one answer for a run', () => {
     t.close()
   })
   it('one that became text before its turn did not run', async () => {
-    const t = setup([fail], async () => t.sess.store.replaceCells([{ id: 'a', cell_type: 'markdown', source: 'hi', metadata: {}, execution_count: null, outputs: [] }]))
-    expect((await t.go()).report).toMatchObject({ status: 'ok', output: expect.stringContaining('nothing ran') })
+    const t = setup([fail], now)
+    t.coordinator.enqueueCell = async () => {
+      // The person's own run of it, which failed just before
+      t.coordinator.emit('run_started', { sessionId: t.sess.sessionId, cellId: 'a', code: 'a()' })
+      t.coordinator.emit('run_finished', { sessionId: t.sess.sessionId, cellId: 'a', status: 'error' })
+      return NOTHING_RAN
+    }
+    await t.runs.start(t.sess, 'a', 'm')
+    t.sess.store.updateCellSource('a', 'x = 1', 'user')
+    expect((await t.runs.report(t.sess, 'a', 500)).report).toMatchObject({ status: 'ok', output: expect.stringContaining('nothing ran') })
     t.close()
   })
   it('nothing is started in a notebook closed meanwhile', async () => {

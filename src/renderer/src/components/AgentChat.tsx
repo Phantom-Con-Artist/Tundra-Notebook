@@ -1,10 +1,11 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { lineDiff } from '@shared/history'
-import type { AgentCellChange, AgentId, AgentTurn, NoteItem, ThoughtItem, ToolItem, WorkItem } from '@shared/agent'
+import type { AgentCellChange, AgentId, AgentTurn, ChatInfo, NoteItem, ThoughtItem, ToolItem, WorkItem } from '@shared/agent'
 import type { DiscoveredCLI } from '@shared/types'
 import * as act from '@renderer/lib/actions'
 import { AGENT_NAMES, agentName, HANDLES, isChatAgent, mention } from '@renderer/lib/agents'
+import { chatTitle } from '@renderer/lib/chats'
 import { plain } from '@renderer/lib/failure'
 import { renderMarkdown } from '@renderer/lib/markdown'
 import { asText, safeSvgUrl } from '@renderer/lib/mime'
@@ -13,8 +14,10 @@ import { undoCellChange, useAgentStore } from '@renderer/stores/agent-store'
 import { useNotebookStore } from '@renderer/stores/notebook-store'
 import { useUiStore } from '@renderer/stores/ui-store'
 import { AgentMark } from './AgentMark'
+import { ChatList, ChatRow } from './ChatList'
 import { Diff } from './Diff'
 import { Chevron } from './Icons'
+import { ModelMenu } from './ModelMenu'
 import { Ring } from './Ring'
 
 const cellsNow = () => useNotebookStore.getState().doc?.cells ?? []
@@ -287,6 +290,7 @@ async function connectAgent(cli: DiscoveredCLI): Promise<boolean> {
 }
 
 const NONE: AgentTurn[] = []
+const NO_CHATS: ChatInfo[] = []
 
 export function AgentChat() {
   const doc = useNotebookStore((s) => s.doc?.id ?? '')
@@ -298,9 +302,15 @@ export function AgentChat() {
   const chosen = useAgentStore((s) => s.agentId)
   const agents = useMemo(() => (clis ?? []).filter((c) => isChatAgent(c.id)), [clis])
   const agentId = (chosen && agents.some((a) => a.id === chosen) ? chosen : (agents.find((a) => a.connected) ?? agents[0])?.id) as AgentId | undefined
+  const chats = useAgentStore((s) => s.chats[doc] ?? NO_CHATS)
+  const chatId = useAgentStore((s) => s.chatIds[doc])
+  const [listing, setListing] = useState(false)
   useEffect(() => {
+    setListing(false)
     if (doc) void useAgentStore.getState().load(doc)
   }, [doc])
+  const working = running?.notebookId === doc
+  const title = chats.find((c) => c.id === chatId)?.title ?? (turns.length ? chatTitle(turns) : 'New chat')
 
   const list = useRef<HTMLDivElement | null>(null)
   const stick = useRef(true)
@@ -313,13 +323,23 @@ export function AgentChat() {
     if (!cli || running) return
     if (cli.needsConnect && !cli.connected && !(await connectAgent(cli))) return
     stick.current = true
+    setListing(false)
     await useAgentStore.getState().send(id, prompt)
   }
 
   if (!mcp.running) return <p className="agents-note">The notebook connection is off, so agents cannot reach the notebook.</p>
   return (
     <div className="chat">
-      <div
+      {(chats.length > 0 || turns.length > 0) && (
+        <div className="chat-bar">
+          <button type="button" className="chip" aria-pressed={listing} aria-expanded={listing} title="Chats kept for this notebook" onClick={() => setListing(!listing)}>
+            Chats <span className="meta">{chats.length}</span>
+          </button>
+          <span className="chat-name" title={title}>{listing || !turns.length ? '' : title}</span>
+          <button type="button" className="chip" disabled={working || turns.length === 0} title={working ? 'An agent is working in this chat' : 'Start another chat. This one is kept'} onClick={() => { useAgentStore.getState().newChat(doc); setListing(false) }}>New chat</button>
+        </div>
+      )}
+      {listing ? <ChatList doc={doc} onClose={() => setListing(false)} /> : <div
         ref={list}
         className="chat-list"
         onScroll={(e) => {
@@ -337,21 +357,34 @@ export function AgentChat() {
             ) : (
               <ul className="chat-agents">
                 {agents.map((c) => (
-                  <li key={c.id}>
+                  <li key={c.id} className="chat-agent-row">
                     <button type="button" className="chat-agent" disabled={running !== null} onClick={() => void start(c.id as AgentId, '')}>
                       <AgentMark id={c.id} />
                       <span className="grow">Start with {c.name}</span>
-                      <span className="meta">{c.needsConnect && !c.connected ? 'connect once' : c.version.replace(/[^\d.].*$/, '') || c.version.slice(0, 18)}</span>
+                      {c.needsConnect && !c.connected && <span className="meta">connect once</span>}
                     </button>
+                    {(!c.needsConnect || c.connected) && <ModelMenu id={c.id as AgentId} side="bottom" />}
                   </li>
                 ))}
               </ul>
             )}
           </div>
         )}
+        {turns.length === 0 && chats.length > 0 && (
+          <section className="chat-continue" aria-label="Continue">
+            <h3 className="group-name">Continue</h3>
+            <ul className="chat-rows">
+              {chats.slice(0, 3).map((c) => (
+                <li key={c.id} className="chat-row">
+                  <ChatRow chat={c} locked={working} onOpen={() => void useAgentStore.getState().openChat(doc, c.id)} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {turns.map((t) => <Turn key={t.runId} turn={t} />)}
-      </div>
-      {agentId && <Composer agents={agents} agentId={agentId} doc={doc} empty={turns.length === 0} send={start} />}
+      </div>}
+      {agentId && <Composer agents={agents} agentId={agentId} doc={doc} send={start} />}
     </div>
   )
 }
@@ -360,11 +393,10 @@ interface ComposerProps {
   agents: DiscoveredCLI[]
   agentId: AgentId
   doc: string
-  empty: boolean
   send: (id: AgentId, prompt: string) => Promise<void>
 }
 
-function Composer({ agents, agentId, doc, empty, send }: ComposerProps) {
+function Composer({ agents, agentId, doc, send }: ComposerProps) {
   const [text, setText] = useState('')
   const mode = useAgentStore((s) => s.mode)
   const withCell = useAgentStore((s) => s.withCell)
@@ -393,13 +425,18 @@ function Composer({ agents, agentId, doc, empty, send }: ComposerProps) {
         ref={box}
         rows={1}
         aria-label="Message to the agent"
+        title="Enter sends, Ctrl+Enter starts a new line"
         placeholder={running ? (elsewhere ? 'An agent is working in another notebook' : 'Working. You can write the next message now') : 'Ask, or say what to change. @agy picks an agent'}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.shiftKey) {
             e.preventDefault()
-            submit()
+            // Typed, not set, so that undo knows it; the page's own Ctrl+Enter must not run a cell
+            if (e.ctrlKey || e.metaKey) {
+              e.stopPropagation()
+              document.execCommand('insertText', false, '\n')
+            } else submit()
           } else if (e.key === 'Tab' && e.shiftKey) {
             e.preventDefault()
             flip()
@@ -410,29 +447,30 @@ function Composer({ agents, agentId, doc, empty, send }: ComposerProps) {
         }}
       />
       <div className="composer-bar">
-        <Menu.Root modal={false}>
-          <Menu.Trigger className="chip" title="Which agent answers"><AgentMark id={agentId} /> {AGENT_NAMES[agentId]} <Chevron /></Menu.Trigger>
-          <Menu.Portal>
-            <Menu.Content className="menu" align="start" side="top" sideOffset={6} loop onCloseAutoFocus={(e) => { e.preventDefault(); box.current?.focus() }}>
-              {agents.map((a) => (
-                <Menu.Item key={a.id} className="menu-item" onSelect={() => useAgentStore.setState({ agentId: a.id as AgentId })}>
-                  <span><AgentMark id={a.id} /> {a.name}</span>
-                  <kbd>@{HANDLES[a.id as AgentId]}</kbd>
-                </Menu.Item>
-              ))}
-            </Menu.Content>
-          </Menu.Portal>
-        </Menu.Root>
-        <button type="button" className="chip" aria-pressed={mode === 'edit'} title="Ask: it can read the notebook. Edit: it can change and run cells. Shift+Tab switches" onClick={flip}>
-          {mode === 'ask' ? 'Ask, read only' : 'Edit'}
-        </button>
-        {selected && number > 0 && (
-          <button type="button" className="chip" aria-pressed={withCell} title="Point the agent at the selected cell" onClick={() => useAgentStore.setState({ withCell: !withCell })}>
-            {withCell ? 'About' : 'Add'} cell {number}
+        <div className="composer-with">
+          <Menu.Root modal={false}>
+            <Menu.Trigger className="chip" title="Which agent answers"><AgentMark id={agentId} /> {AGENT_NAMES[agentId]} <Chevron /></Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Content className="menu" align="start" side="top" sideOffset={6} loop onCloseAutoFocus={(e) => { e.preventDefault(); box.current?.focus() }}>
+                {agents.map((a) => (
+                  <Menu.Item key={a.id} className="menu-item" onSelect={() => useAgentStore.setState({ agentId: a.id as AgentId })}>
+                    <span><AgentMark id={a.id} /> {a.name}</span>
+                    <kbd>@{HANDLES[a.id as AgentId]}</kbd>
+                  </Menu.Item>
+                ))}
+              </Menu.Content>
+            </Menu.Portal>
+          </Menu.Root>
+          <ModelMenu id={agentId} side="top" onClose={(e) => { e.preventDefault(); box.current?.focus() }} />
+          <button type="button" className="chip" aria-pressed={mode === 'edit'} title="Ask: it can read the notebook. Edit: it can change and run cells. Shift+Tab switches" onClick={flip}>
+            {mode === 'ask' ? 'Ask, read only' : 'Edit'}
           </button>
-        )}
-        <span className="grow" />
-        {!empty && !running && <button type="button" className="chip" onClick={() => useAgentStore.getState().clear(doc)}>New chat</button>}
+          {selected && number > 0 && (
+            <button type="button" className="chip" aria-pressed={withCell} title="Point the agent at the selected cell" onClick={() => useAgentStore.setState({ withCell: !withCell })}>
+              {withCell ? 'About' : 'Add'} cell {number}
+            </button>
+          )}
+        </div>
         {running && !elsewhere ? (
           <button type="button" className="button danger" onClick={() => useAgentStore.getState().cancel()}>Stop</button>
         ) : (

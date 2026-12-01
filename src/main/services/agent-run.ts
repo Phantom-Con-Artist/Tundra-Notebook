@@ -2,7 +2,7 @@ import type { DisciplineSnapshot } from '@shared/discipline'
 import { say as sayMemory } from '@shared/memory'
 import { EMPTY, oldInputs, whyOld } from '@shared/sequence'
 import { dirname } from 'path'
-import type { ExecutionCoordinator, RunFinished, RunStarted } from './execution-coordinator'
+import { NOTHING_RAN, type ExecutionCoordinator, type RunFinished, type RunStarted } from './execution-coordinator'
 import { markFiles, readOutputs, writtenFiles, type FileMark, type ImageContent, type Media } from './output-reader'
 import type { NotebookSession } from './session-manager'
 
@@ -39,6 +39,8 @@ interface Live {
   /** The kernel said it failed, even if no error was printed. */
   failed?: boolean
   started?: boolean
+  /** Empty, or text, when its turn came. */
+  skipped?: boolean
 }
 
 interface Options {
@@ -104,7 +106,10 @@ export class AgentRuns {
     this.live.set(key, live)
     live.promise = this.o.coordinator
       .enqueueCell(sess.sessionId, cellId, author, batchId)
-      .then(() => 'ok' as const)
+      .then((out) => {
+        live.skipped = out === NOTHING_RAN
+        return 'ok' as const
+      })
       .catch((err) => (err instanceof Error ? err : new Error(String(err))))
       .then((end) => (live.done = end))
   }
@@ -160,8 +165,7 @@ export class AgentRuns {
       const status = skipped ? 'skipped' : 'stopped'
       return { report: { ...common, status, output: skipped ? undefined : common.output, warnings: [live.done.message], next: skipped ? 'Fix the cell that failed first.' : /died|stopped|exited|restart/i.test(live.done.message) ? 'The kernel has lost its variables. Run the cells this one needs, then this one.' : undefined }, images }
     }
-    // Emptied before its turn, nothing ran. Emptied while it ran, it did
-    if (!live.started && (cell.cell_type !== 'code' || !cell.source.trim())) return { report: { ...base, status: 'ok', output: cell.cell_type === 'code' ? '(the cell is empty)' : '(a text cell, so nothing ran)' }, images: [] }
+    if (live.skipped) return { report: { ...base, status: 'ok', output: '(the cell was empty or text, so nothing ran)' }, images: [] }
     const consequences = this.consequences(sess, snapshot, cellId, live)
     if (read.error) {
       return { report: { ...common, ...consequences, status: 'error', error: read.error, next: `It failed${read.error.line ? ` on line ${read.error.line}` : ''}. Names it wrote before failing are in the kernel. Fix the cause and run it again.` }, images }

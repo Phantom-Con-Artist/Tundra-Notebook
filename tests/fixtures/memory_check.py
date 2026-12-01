@@ -37,6 +37,17 @@ async def main():
     await s.execute("c2", "e2", "y = 1")
     s._handle_shell(answer("m3", "tundra_mem", 160))
 
+    # One is queued that needs asking, while one that did not runs
+    q = bridge.KernelSession("q")
+    q.kc, q.held = Kernel(), {"ram": 1}
+    late = {}
+    q._maybe_finish_execution = lambda i: late.__setitem__(i, q.executions[i].memory)
+    await q.execute("a", "e", "x = 1")
+    await q.execute("b", "e", "import torch")
+    q._handle_shell({"parent_header": {"msg_id": "m1"}, "msg_type": "execute_reply", "content": {"status": "ok"}})
+    q._handle_shell(answer("m2", "tundra", 100))
+    q._handle_shell(answer("m3", "tundra_mem", 130))
+
     # Asking while the kernel is restarted ends, and says nothing
     s.executions.clear()
     s.kc.complete = lambda *_: "c1"
@@ -44,7 +55,7 @@ async def main():
     await asyncio.sleep(0.05)
     s._drop_pending()
     ended = await asyncio.wait_for(asyncio.gather(*waits, return_exceptions=True), 2)
-    print(json.dumps({"memory": seen, "ended": [repr(e) if isinstance(e, BaseException) else e for e in ended]}))
+    print(json.dumps({"memory": seen, "late": late, "ended": [repr(e) if isinstance(e, BaseException) else e for e in ended]}))
 
 
 asyncio.run(main())

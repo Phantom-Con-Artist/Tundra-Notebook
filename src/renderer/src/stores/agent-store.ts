@@ -1,12 +1,18 @@
 import { create } from 'zustand'
-import type { AgentActivity, AgentCellChange, AgentChange, AgentEvent, AgentId, AgentMode, AgentTurn, ToolItem, TurnBlock } from '@shared/agent'
+import type { AgentActivity, AgentCellChange, AgentChange, AgentEvent, AgentId, AgentMode, AgentTurn, ChatInfo, ToolItem, TurnBlock } from '@shared/agent'
+import { chosenModel } from '@renderer/lib/agent-models'
+import { chatTitle } from '@renderer/lib/chats'
 import { foldBlocks, outcomeOf, trimBlocks } from '@renderer/lib/timeline'
 import { useNotebookStore } from './notebook-store'
 import { useUiStore } from './ui-store'
 
 interface AgentStore {
-  /** Conversations, by notebook. */
+  /** The open conversation of each notebook. */
   threads: Record<string, AgentTurn[]>
+  /** Which saved chat that is, by notebook. */
+  chatIds: Record<string, string>
+  /** Every saved chat of a notebook, newest first. */
+  chats: Record<string, ChatInfo[]>
   loaded: Set<string>
   agentId: AgentId | null
   mode: AgentMode
@@ -24,20 +30,45 @@ interface AgentStore {
   load: (notebookId: string) => Promise<void>
   send: (agentId: AgentId, prompt: string) => Promise<void>
   cancel: () => void
-  clear: (notebookId: string) => void
+  newChat: (notebookId: string) => void
+  openChat: (notebookId: string, chatId: string) => Promise<void>
+  renameChat: (notebookId: string, chatId: string, title: string) => Promise<void>
+  deleteChat: (notebookId: string, chatId: string) => Promise<void>
 }
 
 const MAX_TURNS = 40
 const answerOf = (t: AgentTurn): string => t.blocks.map((b) => (b.kind === 'text' ? b.text : '')).join('\n').trim()
 
-function save(notebookId: string): void {
-  const turns = useAgentStore.getState().threads[notebookId] ?? []
-  const kept = turns.slice(-MAX_TURNS).map((t) => ({ ...t, blocks: trimBlocks(t.blocks, 200, 1200) }))
-  void window.tundra.agentSave(notebookId, JSON.stringify(kept)).catch(() => {})
+const tell = (what: string) => (err: unknown): void => useNotebookStore.getState().notify(`${what} ${err instanceof Error ? err.message : String(err)}`)
+
+async function refresh(notebookId: string): Promise<void> {
+  const list = await window.tundra.agentChats(notebookId)
+  useAgentStore.setState((s) => ({ chats: { ...s.chats, [notebookId]: list } }))
 }
+
+async function save(notebookId: string): Promise<void> {
+  const { threads, chatIds } = useAgentStore.getState()
+  const turns = threads[notebookId] ?? []
+  const chatId = chatIds[notebookId]
+  if (!chatId || !turns.length) return
+  const kept = turns.slice(-MAX_TURNS).map((t) => ({ ...t, blocks: trimBlocks(t.blocks, 200, 1200) }))
+  // Its name stays, also when its first turns are no longer kept
+  const title = useAgentStore.getState().chats[notebookId]?.find((c) => c.id === chatId)?.title ?? chatTitle(turns)
+  try {
+    await window.tundra.agentSave({ chatId, notebookId, title, agentId: turns.at(-1)!.agentId, turns: kept.length, thread: JSON.stringify(kept) })
+    await refresh(notebookId)
+  } catch (err) {
+    tell('This chat could not be saved.')(err)
+  }
+}
+
+/** What was running when Tundra closed is not running now. */
+const revive = (raw: string): AgentTurn[] => (JSON.parse(raw) as AgentTurn[]).map((t) => (t.status === 'running' ? { ...t, status: 'stopped' as const } : t))
 
 export const useAgentStore = create<AgentStore>((set, get) => ({
   threads: {},
+  chatIds: {},
+  chats: {},
   loaded: new Set(),
   agentId: null,
   mode: 'edit',
@@ -51,30 +82,37 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   load: async (notebookId) => {
     if (get().loaded.has(notebookId)) return
     set((s) => ({ loaded: new Set(s.loaded).add(notebookId) }))
-    const raw = await window.tundra.agentLoad(notebookId).catch(() => {
+    try {
+      await refresh(notebookId)
+      const last = get().chats[notebookId]?.[0]
+      // A message may have been sent in the meantime
+      if (last && !get().chatIds[notebookId]) await get().openChat(notebookId, last.id)
+    } catch {
       // Try again next time it is opened
       set((s) => ({ loaded: new Set([...s.loaded].filter((x) => x !== notebookId)) }))
-      return null
-    })
-    if (!raw || get().threads[notebookId]?.length) return
-    try {
-      const turns = (JSON.parse(raw) as AgentTurn[]).map((t) => (t.status === 'running' ? { ...t, status: 'stopped' as const } : t))
-      set((s) => ({ threads: { ...s.threads, [notebookId]: turns } }))
-    } catch {
-      // An unreadable thread starts over
     }
   },
   send: async (agentId, prompt) => {
     const doc = useNotebookStore.getState().doc
     if (!doc || get().running) return
     const before = get().threads[doc.id] ?? []
+    const chatId = get().chatIds[doc.id] ?? crypto.randomUUID()
     const runId = `run-${crypto.randomUUID()}`
-    const turn: AgentTurn = { runId, agentId, mode: get().mode, prompt, blocks: [], status: 'running', startedAt: Date.now() }
-    set((s) => ({ agentId, running: { runId, notebookId: doc.id }, threads: { ...s.threads, [doc.id]: [...before, turn] } }))
+    const model = chosenModel(agentId)
+    const turn: AgentTurn = { runId, agentId, model: model ?? undefined, mode: get().mode, prompt, blocks: [], status: 'running', startedAt: Date.now() }
+    set((s) => ({
+      agentId,
+      running: { runId, notebookId: doc.id },
+      threads: { ...s.threads, [doc.id]: [...before, turn] },
+      chatIds: { ...s.chatIds, [doc.id]: chatId }
+    }))
+    // Quitting in the middle must not lose it
+    void save(doc.id)
     try {
       await window.tundra.agentSend({
         runId,
         agentId,
+        model,
         mode: get().mode,
         prompt,
         opening: !before.some((t) => t.agentId === agentId && t.status === 'done'),
@@ -91,10 +129,41 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     const run = get().running
     if (run) void window.tundra.agentCancel(run.runId)
   },
-  clear: (notebookId) => {
+  newChat: (notebookId) => {
     if (get().running?.notebookId === notebookId) return
-    set((s) => ({ threads: { ...s.threads, [notebookId]: [] } }))
-    save(notebookId)
+    set((s) => ({ threads: { ...s.threads, [notebookId]: [] }, chatIds: { ...s.chatIds, [notebookId]: crypto.randomUUID() } }))
+  },
+  openChat: async (notebookId, chatId) => {
+    const before = get().chatIds[notebookId]
+    if (before === chatId || get().running?.notebookId === notebookId) return
+    try {
+      const raw = await window.tundra.agentLoad(chatId)
+      // The person may have gone elsewhere, or sent something, while it was read
+      if (get().chatIds[notebookId] !== before || get().running?.notebookId === notebookId) return
+      const turns = raw ? revive(raw) : []
+      set((s) => ({ threads: { ...s.threads, [notebookId]: turns }, chatIds: { ...s.chatIds, [notebookId]: chatId }, agentId: turns.at(-1)?.agentId ?? s.agentId }))
+    } catch (err) {
+      tell('That chat could not be opened.')(err)
+    }
+  },
+  renameChat: async (notebookId, chatId, title) => {
+    try {
+      await window.tundra.agentRenameChat(chatId, title)
+      await refresh(notebookId)
+    } catch (err) {
+      tell('That chat could not be renamed.')(err)
+    }
+  },
+  deleteChat: async (notebookId, chatId) => {
+    const open = get().chatIds[notebookId] === chatId
+    if (open && get().running?.notebookId === notebookId) return
+    try {
+      await window.tundra.agentDeleteChat(chatId)
+      if (open) get().newChat(notebookId)
+      await refresh(notebookId)
+    } catch (err) {
+      tell('That chat could not be deleted.')(err)
+    }
   }
 }))
 
@@ -245,7 +314,7 @@ function apply(ev: AgentEvent): void {
   if (ev.type === 'finished') {
     unclaimed = []
     useAgentStore.setState({ running: null })
-    save(run.notebookId)
+    void save(run.notebookId)
   }
 }
 

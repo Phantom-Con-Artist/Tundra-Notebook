@@ -118,10 +118,12 @@ try:
     g["emb"] = torch.nn.Embedding(5, 2, sparse=True)
     g["emb"](torch.tensor([1, 1])).sum().backward()
     g["embw"] = g["emb"].weight
+    g["part"] = torch.nn.Sequential(torch.nn.Linear(2, 2, device="meta"), torch.nn.Linear(2, 2))
+    g["part"][1](torch.ones(1, 2)).sum().backward()
     g["cgrad"] = torch.zeros(1, dtype=torch.complex64, requires_grad=True)
     g["cgrad"].grad = torch.tensor([10j], dtype=torch.complex64)
     state = torch.random.get_rng_state().clone()
-    out["torch"] = ask(g, "t", "half", "meta", "sparse", "ti", "net", "fresh_net", "tstep", "vastsparse", "csr", "emb", "embw", "cgrad")
+    out["torch"] = ask(g, "t", "half", "meta", "sparse", "ti", "net", "fresh_net", "tstep", "vastsparse", "csr", "emb", "embw", "cgrad", "part")
     out["rng_same"] = bool((torch.random.get_rng_state() == state).all())
     out["grad_same"] = g["t"].grad is None
 except ImportError:

@@ -6,6 +6,7 @@ import { KINDS, SORTS, sortVariables, variableRows, type Kind, type VariableRow,
 import { useDisciplineStore } from '@renderer/stores/discipline-store'
 import { useActiveSession, useNotebookStore } from '@renderer/stores/notebook-store'
 import { useUiStore } from '@renderer/stores/ui-store'
+import { Chevron } from './Icons'
 
 const NO_NAMES = {}
 type Filter = Kind | 'all' | 'unused' | 'left'
@@ -189,9 +190,9 @@ export function Variables() {
     <>
       <div className="pkg-form">
         <input className="input" type="search" aria-label="Find a variable" placeholder="Find" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <select className="input" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as VariableSort)}>
+        <span className="select"><select className="input" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as VariableSort)}>
           {SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-        </select>
+        </select><Chevron /></span>
       </div>
       <div className="var-filters">
         {filters.filter(([, , n]) => n > 0).map(([id, label, n]) => (

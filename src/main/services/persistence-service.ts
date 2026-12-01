@@ -3,6 +3,7 @@ import { existsSync, realpathSync, mkdirSync } from 'fs'
 import { homedir } from 'os'
 import { dirname, join } from 'path'
 import { DatabaseSync } from 'node:sqlite'
+import { titleOfChat, type AgentId, type ChatInfo, type ChatSave } from '@shared/agent'
 
 export interface RecentNotebookRecord {
   filePath: string
@@ -353,26 +354,74 @@ export class PersistenceService {
     this.db.prepare('DELETE FROM recovery_snapshots WHERE notebook_id = ?').run(notebookId)
   }
 
-  getAgentThread(notebookId: string): string | null {
-    this.ensureThreads()
-    const row = this.getDatabase().prepare('SELECT thread FROM agent_threads WHERE notebook_id = ?').get(notebookId)
+  // --- Chats with agents ---
+
+  listChats(notebookId: string): ChatInfo[] {
+    this.ensureChats()
+    return this.getDatabase()
+      .prepare(
+        `SELECT id, COALESCE(name, title) AS title, agent AS agentId, turns, updated_at AS updatedAt
+         FROM agent_chats WHERE notebook_id = ? ORDER BY updated_at DESC, rowid DESC LIMIT 500`
+      )
+      .all(notebookId) as unknown as ChatInfo[]
+  }
+
+  getChat(chatId: string): string | null {
+    this.ensureChats()
+    const row = this.getDatabase().prepare('SELECT thread FROM agent_chats WHERE id = ?').get(chatId)
     return row ? (row as { thread: string }).thread : null
   }
 
-  saveAgentThread(notebookId: string, thread: string): void {
-    this.ensureThreads()
+  saveChat(c: ChatSave, at = new Date().toISOString()): void {
+    this.ensureChats()
     this.getDatabase()
       .prepare(
-        `INSERT INTO agent_threads (notebook_id, thread, updated_at) VALUES (?, ?, ?)
-         ON CONFLICT (notebook_id) DO UPDATE SET thread = excluded.thread, updated_at = excluded.updated_at`
+        `INSERT INTO agent_chats (id, notebook_id, title, agent, turns, thread, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET title = excluded.title, agent = excluded.agent, turns = excluded.turns,
+           thread = excluded.thread, updated_at = excluded.updated_at`
       )
-      .run(notebookId, thread, new Date().toISOString())
+      .run(c.chatId, c.notebookId, c.title, c.agentId, c.turns, c.thread, at)
   }
 
-  private ensureThreads(): void {
-    this.getDatabase().exec(
-      'CREATE TABLE IF NOT EXISTS agent_threads (notebook_id TEXT PRIMARY KEY, thread TEXT NOT NULL, updated_at TEXT NOT NULL)'
-    )
+  renameChat(chatId: string, name: string): void {
+    this.ensureChats()
+    this.getDatabase().prepare('UPDATE agent_chats SET name = ? WHERE id = ?').run(name, chatId)
+  }
+
+  deleteChat(chatId: string): void {
+    this.ensureChats()
+    this.getDatabase().prepare('DELETE FROM agent_chats WHERE id = ?').run(chatId)
+  }
+
+  private hasTable(name: string): boolean {
+    return this.getDatabase().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== undefined
+  }
+
+  /** Earlier versions kept one chat for a notebook. They are copied once, when this table is made. */
+  private ensureChats(): void {
+    const db = this.getDatabase()
+    if (this.hasTable('agent_chats')) return
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      db.exec(
+        `CREATE TABLE agent_chats (id TEXT PRIMARY KEY, notebook_id TEXT NOT NULL, title TEXT NOT NULL, name TEXT,
+           agent TEXT NOT NULL, turns INTEGER NOT NULL, thread TEXT NOT NULL, updated_at TEXT NOT NULL);
+         CREATE INDEX agent_chats_notebook ON agent_chats (notebook_id, updated_at)`
+      )
+      const old = this.hasTable('agent_threads') ? db.prepare('SELECT notebook_id, thread, updated_at FROM agent_threads').all() : []
+      for (const row of old as Array<{ notebook_id: string; thread: string; updated_at: string }>) {
+        const turns = safeJsonParse<Array<{ prompt: string; agentId: AgentId }>>(row.thread, [])
+        if (!Array.isArray(turns) || !turns.length || !turns.every((t) => typeof t?.prompt === 'string' && typeof t.agentId === 'string')) continue
+        this.saveChat(
+          { chatId: randomUUID(), notebookId: row.notebook_id, title: titleOfChat(turns), agentId: turns.at(-1)!.agentId, turns: turns.length, thread: row.thread },
+          row.updated_at
+        )
+      }
+      db.exec('COMMIT')
+    } catch (err) {
+      db.exec('ROLLBACK')
+      throw err
+    }
   }
 
   close(): void {

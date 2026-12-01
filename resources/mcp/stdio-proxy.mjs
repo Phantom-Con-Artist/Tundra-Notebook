@@ -43,6 +43,8 @@ function pass(payload, waiting) {
   } catch {
     return
   }
+  // An error without an id is nobody's answer, and agents hang up on it; the question itself is answered by send()
+  if (message?.error && message.id == null) return
   say(message)
   // Progress and requests from Tundra are not answers
   for (const m of [message].flat()) if (m && m.method === undefined) waiting.delete(m.id)
@@ -51,12 +53,21 @@ function pass(payload, waiting) {
 async function send(line) {
   /** Questions without an answer yet; a message may hold several. */
   let waiting
+  let message
   try {
-    waiting = new Set([JSON.parse(line)].flat().filter((m) => m && m.method !== undefined && m.id != null).map((m) => m.id))
+    message = JSON.parse(line)
+    waiting = new Set([message].flat().filter((m) => m && m.method !== undefined && m.id != null).map((m) => m.id))
   } catch {
     say({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } })
     return
   }
+  if (!sessionId && message?.method === 'server/discover') {
+    // Newer agents ask this first, and go on to initialize only when told the method is unknown
+    if (message.id != null) say({ jsonrpc: '2.0', id: message.id, error: { code: -32601, message: 'Method not found' } })
+    return
+  }
+  // Nobody to notify before there is a session
+  if (!sessionId && message?.method !== undefined && message.id == null) return
   try {
     const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }
     if (sessionId) headers['mcp-session-id'] = sessionId

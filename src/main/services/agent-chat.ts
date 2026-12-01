@@ -55,7 +55,7 @@ export class AgentChat extends EventEmitter {
     const mcpConfigPath = join(dir, 'mcp.json')
     const url = r.mcpUrl
     writeFileSync(mcpConfigPath, JSON.stringify({ mcpServers: { 'tundra-notebook': { command: 'node', args: [r.proxyPath, '--url', url] } } }), { mode: 0o600 })
-    const launch = buildLaunch({ agentId: r.agentId, prompt: composePrompt(r), mode: r.mode, mcpConfigPath, proxyPath: r.proxyPath, mcpUrl: url })
+    const launch = buildLaunch({ agentId: r.agentId, model: r.model, prompt: composePrompt(r), mode: r.mode, mcpConfigPath, proxyPath: r.proxyPath, mcpUrl: url })
     const emit = (e: Record<string, unknown> & { type: AgentEvent['type'] }): void => {
       this.emit('event', { run_id: r.runId, agent_id: r.agentId, ...e } as AgentEvent)
     }
