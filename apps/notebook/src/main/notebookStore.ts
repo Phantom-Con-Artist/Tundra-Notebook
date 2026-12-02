@@ -691,11 +691,11 @@ export class NotebookStore extends EventEmitter {
     displayId: string,
     data: Record<string, unknown>,
     metadata: Record<string, unknown> = {}
-  ): void {
-    let changed = false
+  ): string[] {
+    const changed: string[] = []
     const cells = this.doc.cells.map((cell) => {
       if (!cell.outputs.some((o) => this.displayIds.get(o) === displayId)) return cell
-      changed = true
+      changed.push(cell.id)
       return {
         ...cell,
         outputs: cell.outputs.map((out) => {
@@ -706,9 +706,10 @@ export class NotebookStore extends EventEmitter {
         })
       }
     })
-    if (!changed) return
+    if (!changed.length) return changed
     this.doc = { ...this.doc, cells }
     this.touch()
+    return changed
   }
 
   appendCellOutput(cellId: string, output: CellOutput, displayId?: string): void {
@@ -716,6 +717,8 @@ export class NotebookStore extends EventEmitter {
     if (idx === -1) return
     if (displayId) this.displayIds.set(output, displayId)
     const cell = this.doc.cells[idx]
+    // A cell turned into text has no output; a late print from its old run is dropped
+    if (cell.cell_type !== 'code') return
     const outputs = this.pendingClears.delete(cellId) ? [] : [...cell.outputs]
 
     if (output.output_type === 'stream' && outputs.length > 0) {

@@ -9,6 +9,7 @@
 A desktop notebook for Python. It keeps the exact code behind every run, shows what flows from cell to cell, lives in Git as plain Python, and works with the AI agents you already have.
 
 [![CI](https://github.com/Phantom-Con-Artist/Tundra-Notebook/actions/workflows/ci.yml/badge.svg)](https://github.com/Phantom-Con-Artist/Tundra-Notebook/actions/workflows/ci.yml)
+[![Pre-release](https://img.shields.io/github/v/release/Phantom-Con-Artist/Tundra-Notebook?include_prereleases&label=pre-release)](https://github.com/Phantom-Con-Artist/Tundra-Notebook/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0097aa)](LICENSE)
 ![Jupyter .ipynb](https://img.shields.io/badge/format-.ipynb-6e4fc1)
 ![Built with Electron](https://img.shields.io/badge/Electron-36-86781d)
@@ -75,7 +76,20 @@ Open a variable to see columns, missing values and ranges of a table; shape, dty
 
 ## Start
 
-Tundra is young and has no installers yet. It is developed and tested on **Linux**. Windows and macOS are not tested.
+### Download (pre-release)
+
+Portable zips: unzip anywhere and run. Nothing else needs installing first; each one carries [uv](https://github.com/astral-sh/uv), which sets up Python on the first start.
+
+| System | Download |
+|---|---|
+| Linux, x64 | [Tundra-0.1.0-linux-x64-portable.zip](https://github.com/Phantom-Con-Artist/Tundra-Notebook/releases/download/v0.1.0/Tundra-0.1.0-linux-x64-portable.zip) |
+| Windows 10/11, x64 | [Tundra-0.1.0-win-x64-portable.zip](https://github.com/Phantom-Con-Artist/Tundra-Notebook/releases/download/v0.1.0/Tundra-0.1.0-win-x64-portable.zip) |
+
+On Linux, run `./tundra-notebook` in the unzipped folder; on Windows, `tundra-notebook.exe`. The [release page](https://github.com/Phantom-Con-Artist/Tundra-Notebook/releases/tag/v0.1.0) has the checksums and what to do if Ubuntu's sandbox rules or Windows SmartScreen stop it.
+
+Tundra is developed and tested on **Linux**. The Windows build has not been run on real Windows yet: please tell us how it goes. There is no macOS build yet.
+
+### From source
 
 You need [Node.js](https://nodejs.org) 22 or newer, [uv](https://docs.astral.sh/uv/), and Git (2.38 or newer is best). Building the terminal part also needs a C++ compiler and Python.
 
@@ -85,6 +99,8 @@ cd Tundra-Notebook
 npm install
 npm run dev
 ```
+
+`npm run portable -w tundra-notebook` makes the two zips above in `apps/notebook/dist`.
 
 On the first start Tundra makes its Python environments in `~/.tundra-notebook`. Your notebooks live in `~/Tundra`, or a folder you choose.
 

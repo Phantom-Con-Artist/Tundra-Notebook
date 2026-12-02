@@ -11,9 +11,10 @@ import { REPO, TAGLINE, VALUE, to } from '@/lib/site'
 
 const filmPoster = await getImage({ src: poster, format: 'webp', width: 1920 })
 const asked = [FAQ[0].items[1], FAQ[0].items[2], FAQ[2].items[0], FAQ[4].items[0]]
+const RELEASES = 'https://github.com/Phantom-Con-Artist/Tundra-Notebook/releases'
 const COMMANDS = 'git clone https://github.com/Phantom-Con-Artist/Tundra-Notebook.git\ncd Tundra-Notebook\nnpm install\nnpm run dev'
 const jsonld = [
-  { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Tundra', alternateName: 'Tundra Notebook', description: VALUE, applicationCategory: 'DeveloperApplication', operatingSystem: 'Linux', softwareVersion: '0.1.0', license: 'https://opensource.org/license/mit', isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, url: new URL(to('/'), Astro.site).href, downloadUrl: REPO, author: { '@type': 'Person', name: 'Subhradeep Sarkar' } },
+  { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Tundra', alternateName: 'Tundra Notebook', description: VALUE, applicationCategory: 'DeveloperApplication', operatingSystem: 'Linux, Windows', softwareVersion: '0.1.0', license: 'https://opensource.org/license/mit', isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, url: new URL(to('/'), Astro.site).href, downloadUrl: REPO, author: { '@type': 'Person', name: 'Subhradeep Sarkar' } },
   { '@context': 'https://schema.org', '@type': 'WebSite', name: 'Tundra', url: new URL(to('/'), Astro.site).href }
 ]
 const states = [
@@ -179,9 +180,13 @@ const states = [
   <section data-ground="shade" id="start" class="section" aria-labelledby="start-title">
     <div class="wrap grid gap-x-20 gap-y-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]">
       <div>
-        <h2 id="start-title" class="text-[length:var(--text-title)]" data-rise>Four lines to the first cell.</h2>
-        <p class="lead mt-7" data-rise>Tundra is young and has no installer yet. It is developed and tested on Linux; Windows and macOS are not tested.</p>
-        <p class="mt-6 text-soft" data-rise>You need Node.js 22 or newer, uv, Git, and a C++ compiler with Python for the terminal.</p>
+        <h2 id="start-title" class="text-[length:var(--text-title)]" data-rise>Unzip and run, or four lines from source.</h2>
+        <p class="lead mt-7" data-rise>A pre-release is out as portable zips for Linux and Windows: unzip anywhere and run, nothing else to install. It is developed and tested on Linux; the Windows build has not been run on real Windows yet.</p>
+        <div class="mt-7 flex flex-wrap gap-3" data-rise>
+          <a class="button solid" href={`${RELEASES}/download/v0.1.0/Tundra-0.1.0-linux-x64-portable.zip`}>Download for Linux</a>
+          <a class="button glass" href={`${RELEASES}/download/v0.1.0/Tundra-0.1.0-win-x64-portable.zip`}>Download for Windows</a>
+        </div>
+        <p class="mt-6 text-soft" data-rise>From source you need Node.js 22 or newer, uv, Git, and a C++ compiler with Python for the terminal.</p>
       </div>
       <div class="min-w-0">
         <div class="terminal !text-[0.94rem]">{COMMANDS}</div>

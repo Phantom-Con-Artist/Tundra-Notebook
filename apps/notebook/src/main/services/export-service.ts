@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'crypto'
 import { promises as fs } from 'fs'
 import { basename, dirname, join } from 'path'
 import type { DisciplineSnapshot } from '@shared/discipline'
+import { doubtNotes, doubts } from '@shared/export-marks'
 import type { NotebookDocument, PackageMap } from '@shared/types'
 
 const TIMEOUT_MS = 30_000
@@ -32,24 +33,19 @@ export async function buildScript(r: ExportRequest): Promise<{ script: string; n
   const notes: string[] = []
   let number = 0
   const numbers = new Map<string, number>()
-  const counts = { stale: 0, error: 0, not_run: 0 }
+  // The same marks the screen shows: own state, old input, what the kernel holds, saved output
+  // A script carries no output: marks about saved output, and cells a script leaves out, are not said
+  const found = new Map([...doubts(doc.cells, snapshot)].filter(([id, d]) => d.word !== 'NOT RUN' && !!doc.cells.find((c) => c.id === id)?.source.trim()))
+  let notRun = 0
   const cells = doc.cells.map((c) => {
     numbers.set(c.id, ++number)
     if (c.cell_type !== 'code') return { type: c.cell_type, source: c.source }
-    const state = c.source.trim() ? snapshot?.states[c.id]?.state : undefined
-    if (state === 'stale' || state === 'error' || state === 'not_run') counts[state]++
-    const failed = c.outputs.find((o) => o.output_type === 'error')
-    const note =
-      state === 'stale'
-        ? 'Changed since it last ran.'
-        : state === 'error'
-          ? `Failed when it last ran${failed && 'ename' in failed ? `: ${failed.ename}` : ''}.`
-          : undefined
-    return { type: c.cell_type, source: c.source, number, note }
+    if (c.source.trim() && snapshot?.states[c.id]?.state === 'not_run' && !found.has(c.id)) notRun++
+    const d = found.get(c.id)
+    return { type: c.cell_type, source: c.source, number, note: d ? `${d.word}. ${d.say}` : undefined }
   })
-  if (counts.error) notes.push(`${counts.error} ${counts.error === 1 ? 'cell' : 'cells'} failed when last run; marked in the file.`)
-  if (counts.stale) notes.push(`${counts.stale} ${counts.stale === 1 ? 'cell' : 'cells'} changed after running; marked in the file.`)
-  if (counts.not_run) notes.push(`${counts.not_run} ${counts.not_run === 1 ? 'cell has' : 'cells have'} not run in this kernel.`)
+  notes.push(...doubtNotes(found))
+  if (notRun) notes.push(`${notRun} ${notRun === 1 ? 'cell has' : 'cells have'} not run in this kernel.`)
   for (const [id, names] of Object.entries(snapshot?.sequence?.missing ?? {})) {
     for (const m of names) {
       const below = m.definedBelow ? numbers.get(m.definedBelow) : undefined

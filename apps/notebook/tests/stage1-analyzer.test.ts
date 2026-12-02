@@ -39,10 +39,11 @@ describe('semantic hash', () => {
     expect((await an.analyze(py, ''))!.statements).toEqual([])
   })
 
-  it('returns null for magics, half-typed code and pathological input', async () => {
-    for (const src of ['%matplotlib inline', '!ls', 'def f(', '\0', '('.repeat(5000)]) {
+  it('returns null for half-typed code and pathological input; magics are read around', async () => {
+    for (const src of ['def f(', '\0', '('.repeat(5000), '%%bash\nls']) {
       expect(await an.analyze(py, src)).toBeNull()
     }
+    for (const src of ['%matplotlib inline', '!ls']) expect(await an.analyze(py, src)).not.toBeNull()
     expect(await an.analyze(py, 'x=1')).not.toBeNull()
   })
 })

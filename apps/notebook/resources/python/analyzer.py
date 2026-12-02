@@ -51,9 +51,21 @@ def analyze(source):
     if len(source) > MAX_SOURCE:
         return None
     flags = ast.PyCF_ONLY_AST | ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
-    tree = compile(source, "<cell>", "exec", flags)
+    original = source
+    try:
+        tree = compile(source, "<cell>", "exec", flags)
+        magics = {}
+    except SyntaxError:
+        # Magics and shell lines: Python for the rest, and each magic's own text still counts
+        clean, notes = demagic(source)
+        if clean is None:
+            raise
+        tree = compile(clean, "<cell>", "exec", flags)
+        # A comment after a magic is harmless, like any other comment
+        magics = {line: re.sub(r"\s+#[^'\"]*$", "", text.strip()) for line, text in notes}
+        source = clean
     quiet = output_suppressed(source)
-    lines = re.split("\r\n|\r|\n", source)
+    lines = re.split("\r\n|\r|\n", original)
     statements = []
     body = tree.body
     for i, node in enumerate(body):
@@ -62,7 +74,7 @@ def analyze(source):
             i + 1 < len(body) and first_line(body[i + 1]) == end
         )
         text = ast.get_source_segment(source, node) if shares else "\n".join(lines[start - 1 : end])
-        content = ast.dump(node)
+        content = ast.dump(node) + "".join("\n" + magics[n] for n in range(start, end + 1) if n in magics)
         if quiet and i == len(body) - 1:
             content += ";"
         statements.append(
@@ -74,6 +86,11 @@ def analyze(source):
                 "wholeLines": not shares,
             }
         )
+    # A cell magic's first line belongs to no statement: it is one of its own, so a change to it is marked
+    for n in sorted(magics):
+        if not any(st["line"] <= n <= st["endLine"] for st in statements):
+            statements.append({"hash": digest(magics[n]), "line": n, "endLine": n, "source": lines[n - 1], "wholeLines": True})
+    statements.sort(key=lambda st: st["line"])
     return {
         "semanticHash": digest("\n".join(s["hash"] for s in statements)),
         "statements": statements,
@@ -139,10 +156,28 @@ class OpenText:
             self.quote = None
 
 
-def demagic(source):
+TIMEIT_FLAGS = r"(?:\s+-[a-zA-Z]+(?:\s*\d+)?)*"
+
+
+def timed_reads(rest):
+    """The expression whose reads a %time or %timeit line keeps, as Python, or None."""
+    rest = rest.strip().rstrip(";").strip()
+    for text in (rest, re.sub(r"\s+#[^'\"]*$", "", rest).rstrip(";").strip()):
+        if parses("(" + text + ")") is not None:
+            return "(" + text + ")"
+        tree = parses(text)
+        if tree is not None and len(tree.body) == 1 and isinstance(tree.body[0], (ast.Assign, ast.AugAssign, ast.AnnAssign, ast.Expr)) and tree.body[0].value is not None:
+            value = ast.get_source_segment(text, tree.body[0].value)
+            if value and parses("(" + value + ")") is not None:
+                return "(" + value + ")"
+    return None
+
+
+def demagic(source, keep_reads=False):
     """
     Python with notebook magics replaced line for line, or None when the cell is
     not Python. Also returns [(line number, original text)] for replaced lines.
+    keep_reads: what %time and %timeit lines read stays (for names); a script export keeps them out.
     """
     if parses(source) is not None:
         return source, []
@@ -154,7 +189,13 @@ def demagic(source):
         if name not in DROP_CELL_MAGICS:
             return None, []
         notes.append((first + 1, lines[first]))
+        header = lines[first]
         lines[first] = ""
+        if keep_reads and name == "timeit":
+            # %%timeit's own line may hold setup code; what it reads counts
+            setup = re.sub(r"^\s*%%timeit" + TIMEIT_FLAGS, "", header).strip()
+            if setup and parses(setup) is not None:
+                lines[first] = setup
     # One pass: inside a string or an open bracket a line is text, not a magic
     state = OpenText()
     for i, line in enumerate(lines):
@@ -168,9 +209,19 @@ def demagic(source):
         indent = re.match(r"\s*", line).group()
         if assigned:
             replaced = assigned.group(1) + "None"
+            # x = %time expr gives expr's value: its reads still count
+            timed = re.match(r"\s*%(?:time|timeit" + TIMEIT_FLAGS + r")\s+(.+)$", line[len(assigned.group(1)) :])
+            kept = timed_reads(timed.group(1)) if keep_reads and timed else None
+            if kept and parses(assigned.group(1) + kept) is not None:
+                replaced = assigned.group(1) + kept
         else:
             timed = re.match(r"\s*%time\s+(.+)$", line)
             replaced = indent + (timed.group(1) if timed else "pass")
+            # %timeit runs its statement in a namespace of its own: only its reads count
+            timeit = re.match(r"\s*%timeit" + TIMEIT_FLAGS + r"\s+(.+)$", line)
+            kept = timed_reads(timeit.group(1)) if keep_reads and timeit else None
+            if kept:
+                replaced = indent + kept
         notes.append((i + 1, line))
         lines[i] = replaced
         state.feed(replaced)
@@ -180,13 +231,27 @@ def demagic(source):
 
 # -------------------------------------------------------------------- Names
 
-KERNEL_NAMES = {"In", "Out", "get_ipython", "display", "exit", "quit", "__name__", "__file__"}
+KERNEL_NAMES = {"In", "Out", "get_ipython", "display", "exit", "quit", "__name__", "__file__", "__doc__", "__package__", "__loader__", "__spec__", "__builtins__", "__builtin__"}
 BUILTINS = set(dir(builtins)) | KERNEL_NAMES
+# IPython's history: _, __, ___, _i, _ii, _iii, _5, _i5, _oh, _ih, _dh, and the last shell exit code
+HISTORY = re.compile(r"_{1,3}|_i{1,3}|_i?\d+|_oh|_ih|_dh|_exit_code")
+
+
+def kernels_own(name):
+    return name in BUILTINS or HISTORY.fullmatch(name) is not None
 MUTATORS = {
     "append", "extend", "insert", "add", "update", "pop", "popitem", "remove", "discard",
     "clear", "sort", "reverse", "setdefault", "fit", "fit_transform", "partial_fit",
 }
 OPAQUE_CALLS = {"exec", "eval", "globals", "__import__"}
+# Calls that give a figure or axes; the names they bind are parts of one drawing
+FIGURE_CALLS = {"subplots", "figure", "subplot", "gca", "gcf", "subplot_mosaic"}
+# Modules that make figures: they are not part of a drawing themselves
+DRAWING_MODULES = {"plt", "pyplot", "matplotlib", "mpl", "sns", "seaborn"}
+# Methods of a figure or axes that give another part of the same drawing
+PART_CALLS = {"add_subplot", "add_axes", "subfigures", "twinx", "twiny", "inset_axes"}
+# Method calls that leave a drawing as it is
+NOT_DRAWING = {"savefig", "show", "draw", "copy", "canvas"}
 COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
@@ -242,22 +307,37 @@ class Names:
         self.reads, self.maybe_reads = set(), set()
         self.writes, self.maybe_writes = set(), set()
         self.mutations, self.opaque = set(), set()
+        # Removed for certain by `del`, at the top of the cell
+        self.deleted = set()
+        # Names bound together to one drawing, and names whose methods are called (drawn on, if they are a drawing)
+        self.figures, self.draws = [], set()
+        # Rebound from itself in a way that builds on the last value: x += 1, x = x + 1
+        self.accumulates = set()
+        # The top-level function or class being read, and the globals each reads when called
+        self.owner, self.functions = None, {}
         # Read when a function is called, which may be in another cell
         self.deferred = set()
         self.depth = 0
 
     def read(self, name, maybe, bound):
-        if name in bound or name in self.writes:
+        if name in bound:
             return
-        (self.maybe_reads if maybe else self.reads).add(name)
+        # A function reads the global when it is called, whichever cell made it last
         if self.depth:
             self.deferred.add(name)
+            if self.owner:
+                self.functions.setdefault(self.owner, set()).add(name)
+        if name in self.writes:
+            return
+        (self.maybe_reads if maybe else self.reads).add(name)
 
     def write(self, name, maybe, bound):
         if name in bound:
             return
         if name not in self.writes:
             (self.maybe_writes if maybe else self.writes).add(name)
+        if not maybe:
+            self.deleted.discard(name)
 
     def mutate(self, node, bound):
         while isinstance(node, (ast.Attribute, ast.Subscript, ast.Starred)):
@@ -276,6 +356,29 @@ class Names:
         else:
             self.mutate(node, bound)
             self.visit(node, maybe, bound)
+
+    def drawing(self, node, bound):
+        """fig, ax = plt.subplots(); ax2 = fig.add_subplot(): parts of one drawing."""
+        v = node.value
+        if not (isinstance(v, ast.Call) and isinstance(v.func, ast.Attribute)):
+            return
+        attr, base = v.func.attr, v.func.value
+        if attr not in FIGURE_CALLS and attr not in PART_CALLS:
+            return
+        group = {n.id for t in node.targets for n in ast.walk(t) if isinstance(n, ast.Name)}
+        if isinstance(base, ast.Name) and base.id not in DRAWING_MODULES and (attr in PART_CALLS or attr in FIGURE_CALLS):
+            # fig.subplots(), fig.add_subplot(): parts of the drawing fig already is
+            group.add(base.id)
+        group -= bound
+        if len(group) > 1 or attr in FIGURE_CALLS:
+            self.figures.append(sorted(group))
+
+    @staticmethod
+    def binop_names(node):
+        """Names an arithmetic expression builds on directly: x + 1, lst + [a], 2 * x."""
+        if isinstance(node, ast.BinOp):
+            return Names.binop_names(node.left) | Names.binop_names(node.right)
+        return {node.id} if isinstance(node, ast.Name) else set()
 
     def visit_all(self, nodes, maybe, bound):
         for n in nodes:
@@ -301,24 +404,34 @@ class Names:
             elif isinstance(node.ctx, ast.Store):
                 self.write(node.id, maybe, bound)
             elif node.id not in bound:
-                self.read(node.id, maybe, bound)
-                self.mutations.add(node.id)
+                # for x in ...: / del x: removing what this cell made, not reading another cell's
+                if node.id in self.maybe_writes:
+                    self.maybe_writes.discard(node.id)
+                else:
+                    self.read(node.id, maybe, bound)
+                    self.mutations.add(node.id)
                 self.writes.discard(node.id)
+                if not maybe and not self.depth:
+                    self.deleted.add(node.id)
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             self.visit_all(node.decorator_list, maybe, bound)
             if node.returns:
                 self.visit(node.returns, maybe, bound)
             self.write(node.name, maybe, bound)
+            was, self.owner = self.owner, self.owner or (node.name if not self.depth else None)
             self.function(node, maybe, bound)
+            self.owner = was
         elif isinstance(node, ast.Lambda):
             self.function(node, maybe, bound)
         elif isinstance(node, ast.ClassDef):
             self.visit_all([*node.decorator_list, *node.bases, *[k.value for k in node.keywords]], maybe, bound)
             own, outer = bindings(node.body)
+            was, self.owner = self.owner, self.owner or (node.name if not self.depth else None)
             for n in node.body:
                 # Methods do not see the class's own names
                 inner = bound if isinstance(n, FUNCTIONS) else (bound | own) - outer
                 self.visit(n, maybe, inner | ({n.name} if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) else set()))
+            self.owner = was
             self.write(node.name, maybe, bound)
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
             for name in import_names(node):
@@ -326,8 +439,22 @@ class Names:
                     self.opaque.add("import *")
                 else:
                     self.write(name, maybe, bound)
+        elif isinstance(node, ast.Delete):
+            for t in node.targets:
+                # del d['k'], del obj.attr: a change to d and obj
+                if not isinstance(t, ast.Name):
+                    self.mutate(t, bound)
+                self.visit(t, maybe, bound)
         elif isinstance(node, ast.Assign):
+            self.drawing(node, bound)
+            single = node.targets[0].id if len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) else None
+            if single and isinstance(node.value, ast.BinOp) and not self.depth and single in self.binop_names(node.value):
+                self.accumulates.add(single)
+            was = self.owner
+            if single and isinstance(node.value, ast.Lambda) and not self.depth:
+                self.owner = self.owner or single
             self.visit(node.value, maybe, bound)
+            self.owner = was
             for t in node.targets:
                 self.target(t, maybe, bound)
         elif isinstance(node, ast.AnnAssign):
@@ -336,6 +463,8 @@ class Names:
                 self.visit(node.value, maybe, bound)
                 self.target(node.target, maybe, bound)
         elif isinstance(node, ast.AugAssign):
+            if isinstance(node.target, ast.Name) and not self.depth and node.target.id not in bound:
+                self.accumulates.add(node.target.id)
             self.visit(node.value, maybe, bound)
             if isinstance(node.target, ast.Name):
                 self.read(node.target.id, maybe, bound)
@@ -400,6 +529,17 @@ class Names:
             )
             if isinstance(f, ast.Attribute) and (f.attr in MUTATORS or in_place):
                 self.mutate(f.value, bound)
+            if not self.depth:
+                # axes[0].plot(), ax.spines['top'].set_visible(): drawing on what they belong to
+                base = f.value if isinstance(f, ast.Attribute) else None
+                while isinstance(base, (ast.Attribute, ast.Subscript)):
+                    base = base.value
+                if isinstance(base, ast.Name) and base.id not in bound and not f.attr.startswith("get_") and f.attr not in NOT_DRAWING:
+                    self.draws.add(base.id)
+                # sns.histplot(..., ax=ax), df.plot(ax=ax)
+                for k in node.keywords:
+                    if k.arg == "ax" and isinstance(k.value, ast.Name) and k.value.id not in bound:
+                        self.draws.add(k.value.id)
             self.visit(f, maybe, bound)
             self.visit_all([*node.args, *[k.value for k in node.keywords]], maybe, bound)
         else:
@@ -415,8 +555,13 @@ class Names:
             "writes": sorted(self.writes),
             "maybeWrites": sorted(maybe_writes),
             "mutations": sorted(self.mutations - self.writes),
-            "deferred": sorted(self.deferred - self.writes - BUILTINS),
-            "builtins": sorted(used & BUILTINS),
+            "deferred": sorted(n for n in self.deferred if not kernels_own(n)),
+            "builtins": sorted(n for n in used if kernels_own(n)),
+            "deletes": sorted(self.deleted - self.writes - self.maybe_writes),
+            "figures": [g for g in self.figures if g],
+            "draws": sorted(self.draws),
+            "accumulates": sorted(self.accumulates),
+            "functions": {k: sorted(n for n in v if not kernels_own(n)) for k, v in self.functions.items()},
             "opaque": sorted(self.opaque),
         }
 
@@ -424,7 +569,7 @@ class Names:
 def names_of(source):
     if len(source) > MAX_SOURCE:
         return None
-    clean, notes = demagic(source)
+    clean, notes = demagic(source, keep_reads=True)
     if clean is None:
         return None
     n = Names()
@@ -435,7 +580,23 @@ def names_of(source):
         m = re.match(r"\s*%(run|load_ext|store|pylab|load)\b", text)
         if m:
             n.opaque.add("%" + m.group(1))
-    imports = imported(tree)
+    cell_magic = notes[0][1].strip() if notes and notes[0][1].lstrip().startswith("%%") else ""
+    cell_magic = re.sub(r"\s+#.*$", "", cell_magic)
+    timeit = cell_magic.startswith("%%timeit")
+    if timeit:
+        # Runs in a namespace of its own: nothing it assigns or imports stays
+        local = n.writes | n.maybe_writes
+        n.writes.clear()
+        n.maybe_writes.clear()
+        n.deleted.clear()
+        n.accumulates.clear()
+        n.mutations -= local
+        n.draws -= local
+    elif cell_magic.startswith("%%capture"):
+        args = [a for a in cell_magic.split()[1:] if not a.startswith("-")]
+        if args and args[-1].isidentifier():
+            n.write(args[-1], False, set())
+    imports = set() if timeit else imported(tree)
     return {**n.result(), "modules": sorted(modules_of(tree)), "imports": sorted(imports), "role": role_of(tree, notes)}
 
 
@@ -756,7 +917,8 @@ def export_script(req):
             if plots and not re.search(r"\b(%s)\.show\(" % "|".join(map(re.escape, sorted(plots))), clean) and body.strip():
                 body += f"\n{sorted(plots)[0]}.show()"
             if not body.strip():
-                # Only imports: its heading still introduces what follows
+                # Only imports: its heading still introduces what follows, and its mark goes with it
+                pending = "\n".join(p for p in [pending, *head] if p)
                 continue
             rest = parses(body)
             defs = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)

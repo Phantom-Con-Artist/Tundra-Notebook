@@ -22,6 +22,13 @@ Compiled into `resources/arctic/arctic_wasm_bg.wasm`:
 | memchr | MIT or Unlicense |
 | ryu | Apache-2.0 or BSL-1.0 |
 
+## In the portable zips
+
+| What | Where | License |
+|---|---|---|
+| [uv](https://github.com/astral-sh/uv), © Astral Software Inc., fetched by `apps/notebook/scripts/fetch-uv.sh` | `resources/bin` | MIT or Apache-2.0 |
+| [Electron](https://www.electronjs.org), © the Electron contributors, with Chromium and Node.js | the app itself | MIT; Chromium and Node.js under their own licenses, in `LICENSES.chromium.html` beside the app |
+
 ## Installed with npm
 
 The packages in [package.json](package.json) are under MIT, except:

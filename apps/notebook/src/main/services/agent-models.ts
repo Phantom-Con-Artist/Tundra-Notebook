@@ -1,6 +1,7 @@
 import { execFile } from 'child_process'
 import { homedir } from 'os'
 import { MODEL_ID, type AgentId, type AgentModel } from '@shared/agent'
+import { launchable } from './win-launch'
 
 /** Claude Code prints no list. These names always mean its newest model of each kind. */
 const CLAUDE: AgentModel[] = [
@@ -50,7 +51,8 @@ export function parseModels(id: AgentId, out: string): AgentModel[] {
 export async function listModels(id: AgentId, binary: string): Promise<AgentModel[]> {
   if (id === 'claude') return CLAUDE
   const out = await new Promise<string>((done, fail) => {
-    const child = execFile(binary, ASK[id], { cwd: homedir(), timeout: 30_000, maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (err, stdout) => (err ? fail(err) : done(stdout)))
+    const l = launchable(binary, ASK[id])
+    const child = execFile(l.file, l.args, { cwd: homedir(), timeout: 30_000, maxBuffer: 16 * 1024 * 1024, windowsHide: true, windowsVerbatimArguments: l.verbatim }, (err, stdout) => (err ? fail(err) : done(stdout)))
     // Some wait for more to read
     child.stdin?.end()
   }).catch(() => '')

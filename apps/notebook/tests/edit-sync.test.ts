@@ -90,3 +90,55 @@ describe('edit sync', () => {
     expect(r.editor()).toBe('')
   })
 })
+
+import { rebaseEdit } from '@shared/rebase-edit'
+
+describe('typing with main rebasing on the base it is sent (review 10)', () => {
+  /** As main does it: an edit made to an older copy is put into the newer text, or dropped. */
+  function rig2() {
+    let editor = ''
+    let main = { source: '', revision: 0 }
+    let seen = { ...main }
+    const updates: Array<() => void> = []
+    const publish = (source: string): number => {
+      main = { source, revision: main.revision + 1 }
+      const copy = { ...main }
+      updates.push(() => { seen = copy; sync.reconcile() })
+      return copy.revision
+    }
+    const sync = createEditSync({
+      send: async (text, base) => {
+        const next = base === undefined || base === main.source ? text : rebaseEdit(base, text, main.source)
+        return { revision: next === null ? main.revision : publish(next) }
+      },
+      latest: () => seen,
+      current: () => editor,
+      apply: (t) => { editor = t },
+      onError: () => {}
+    })
+    return {
+      type: async (c: string) => { editor += c; await sync.edited(editor) },
+      agent: (text: string) => publish(text),
+      deliver: async () => { while (updates.length) updates.shift()!(); await new Promise((r) => setImmediate(r)) },
+      main: () => main.source,
+      editor: () => editor
+    }
+  }
+
+  it('fast typing, the store copy behind: every key lands, in order', async () => {
+    const r = rig2()
+    for (const c of 'x = 10') await r.type(c)
+    expect(r.main()).toBe('x = 10')
+    await r.deliver()
+    expect(r.editor()).toBe('x = 10')
+  })
+
+  it("an agent's edit made between two keys is kept, and so is the key", async () => {
+    const r = rig2()
+    for (const c of 'lr = 0.1\nepochs = 5') await r.type(c)
+    await r.deliver()
+    r.agent('lr = 0.01\nepochs = 5')
+    await r.type('0')
+    expect(r.main()).toBe('lr = 0.01\nepochs = 50')
+  })
+})

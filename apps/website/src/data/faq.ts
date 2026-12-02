@@ -9,7 +9,7 @@ export const FAQ: Array<{ group: string; items: Question[] }> = [
   ] },
   { group: 'Getting it', items: [
     { q: 'Which systems does it run on?', a: ['Tundra is developed and tested on Linux. It is built with Electron, so Windows and macOS may work, but they are not tested yet.'] },
-    { q: 'Is there an installer?', a: ['Not yet. You clone the repository and start it with npm. You need Node.js 22 or newer, uv, Git, and a C++ compiler with Python for the terminal part.'], more: { href: '/docs/install/', label: 'Install Tundra' } },
+    { q: 'Is there an installer?', a: ['There are portable zips for Linux and Windows, as a pre-release: unzip anywhere and run, with nothing else to install first. Or clone the repository and start it with npm, with Node.js 22 or newer, uv, Git, and a C++ compiler with Python for the terminal part.'], more: { href: '/docs/install/', label: 'Install Tundra' } },
     { q: 'What does it cost?', a: ['Nothing. Tundra is open source under the MIT License.'] },
     { q: 'Which Python does it use?', a: ['Its own, made with uv on the first start. You can give a notebook its own environment, or run it on another machine through a Jupyter server.'], more: { href: '/docs/environments/', label: 'Environments and packages' } }
   ] },

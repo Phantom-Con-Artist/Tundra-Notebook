@@ -561,7 +561,7 @@ def pip(action, names):
 # name points to, by identity only: no references are kept, and no user code is called.
 # What changed goes back in a message of Tundra's own, never as output.
 WATCH = r'''
-import json, time
+import json, time, re
 ip = g['get_ipython']() if callable(g.get('get_ipython')) else None
 if ip is None or not hasattr(ip, 'events') or not hasattr(ip, 'kernel'):
     out = json.dumps(False)
@@ -573,26 +573,42 @@ else:
             pass
 
     def make(ip):
-        state = {}
+        # depth: a cell that runs another (get_ipython().run_cell) is one run, reported once
+        state = {'depth': 0}
+        # IPython's own: its history (_, __, _5, _i5, _oh ...), dunders, the last shell exit code
+        own = re.compile(r'_{1,3}|_i{1,3}|_i?\d+|_oh|_ih|_dh|_exit_code|__(?:name|doc|package|loader|spec|builtin|builtins|file)__').fullmatch
 
         def names():
             hidden = ip.user_ns_hidden
             seen = {}
             for k, v in list(ip.user_ns.items()):
-                # IPython's own names, and private ones, are not the notebook's
-                if k[:1] == '_' or (k in hidden and hidden[k] is v):
+                # IPython's own names are not the notebook's; the person's private ones are
+                if not isinstance(k, str) or own(k) or (k in hidden and hidden[k] is v):
                     continue
                 seen[k] = id(v)
             return seen
 
+        def parent():
+            return getattr(ip, 'parent_header', None) or ip.kernel.get_parent()
+
         def before(info=None):
+            # A new request while one seems open means a run never ended: start over, not stay silent
+            if state['depth'] and state.get('parent_id') != ((parent() or {}).get('header') or {}).get('msg_id'):
+                state['depth'] = 0
+            state['depth'] += 1
+            if state['depth'] > 1:
+                return
             try:
                 state['names'] = names()
-                state['parent'] = getattr(ip, 'parent_header', None) or ip.kernel.get_parent()
+                state['parent'] = parent()
+                state['parent_id'] = ((state['parent'] or {}).get('header') or {}).get('msg_id')
             except Exception:
-                state.clear()
+                state.pop('names', None)
 
         def after(result=None):
+            state['depth'] = max(0, state['depth'] - 1)
+            if state['depth']:
+                return
             try:
                 if 'names' not in state:
                     return
@@ -611,6 +627,56 @@ else:
     hooks = make(ip)
     for event, fn in hooks:
         ip.events.register(event, fn)
+
+    # A thread a cell starts prints into that cell. ipykernel keeps the cell of each output in its own
+    # context variables, which a new thread does not inherit, so without this a thread's print lands in
+    # whichever cell runs at that moment. Only those variables are carried over; nothing else changes.
+    import threading, sys, contextvars
+
+    def carry_into_threads():
+        if getattr(threading.Thread.start, '_tundra', False):
+            return
+
+        def carried():
+            found = []
+            for o in (sys.stdout, sys.stderr, getattr(ip, 'displayhook', None), getattr(ip, 'display_pub', None)):
+                v = getattr(o, '_parent_header', None)
+                if isinstance(v, contextvars.ContextVar):
+                    try:
+                        found.append((v, v.get()))
+                    except LookupError:
+                        pass
+            return found
+
+        start = threading.Thread.start
+
+        def tundra_start(self, *args, **kwargs):
+            try:
+                values = carried()
+                if values:
+                    # The instance's own run, so a subclass's run is covered too
+                    own = self.run
+
+                    def run(*a, **k):
+                        for v, value in values:
+                            try:
+                                v.set(value)
+                            except Exception:
+                                pass
+                        return own(*a, **k)
+
+                    self.run = run
+            except Exception:
+                pass
+            return start(self, *args, **kwargs)
+
+        tundra_start._tundra = True
+        tundra_start.__wrapped__ = start
+        threading.Thread.start = tundra_start
+
+    # In a function, so what the new start needs stays alive and no name is left behind
+    carry_into_threads()
+    del carry_into_threads
     # On the shell, not among the notebook's names, so a reset keeps it and nothing shows in dir()
     ip._tundra_watch = hooks
     del hooks, make

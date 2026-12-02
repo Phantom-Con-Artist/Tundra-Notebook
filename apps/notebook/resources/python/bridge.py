@@ -139,6 +139,8 @@ class ExecutionTracker:
 class KernelSession:
     def __init__(self, session_id: str) -> None:
         self.session_id = session_id
+        # Requests that ended, newest last, and their cell: a thread may still print after its cell ended
+        self.ended: dict[str, str] = {}
         self.km: Optional[AsyncKernelManager] = None
         self.kc: Optional[AsyncKernelClient] = None
         self.iopub_task: Optional[asyncio.Task[None]] = None
@@ -259,6 +261,9 @@ class KernelSession:
             return
         if tracker.iopub_idle and tracker.shell_status is not None:
             self.executions.pop(msg_id, None)
+            self.ended[msg_id] = tracker.cell_id
+            while len(self.ended) > 200:
+                self.ended.pop(next(iter(self.ended)))
             duration_ms = round((time.monotonic() - tracker.started_at) * 1000.0, 1)
             emit_event(
                 "execution_completed",
@@ -285,6 +290,7 @@ class KernelSession:
             if not fut.done():
                 fut.cancel()
         self.pending_shell.clear()
+        self.ended.clear()
         emit_event("kernel_status_changed", {"status": "dead"}, self.session_id)
         emit_event(
             "kernel_died", {"reason": str(exc) if isinstance(exc, RemoteError) else f"Lost contact with the kernel ({channel})."}, self.session_id
@@ -313,10 +319,14 @@ class KernelSession:
         tracker = self.executions.get(parent_id) if parent_id else None
         cell_id = tracker.cell_id if tracker else None
         msg_type = msg.get("msg_type")
+        # Printed by a thread after its cell ended: it still belongs to that cell
+        late = not tracker and parent_id in self.ended and msg_type in ("stream", "display_data", "update_display_data", "clear_output")
+        if late:
+            cell_id = self.ended[parent_id]
         content = msg.get("content", {})
 
         # In a joined kernel, another client's runs say things on the same stream
-        foreign = bool(getattr(self.km, "join", None)) and not tracker and parent_id not in self.silent and parent_id not in self.pending_shell
+        foreign = bool(getattr(self.km, "join", None)) and not tracker and not late and parent_id not in self.ended and parent_id not in self.silent and parent_id not in self.pending_shell
         if msg_type == "status":
             state = content.get("execution_state", "idle")
             if foreign and parent_id:
@@ -533,6 +543,7 @@ class KernelSession:
                         emit_event("kernel_status_changed", {"status": "dead"}, self.session_id)
                         emit_event("kernel_died", {"reason": "Kernel process exited unexpectedly"}, self.session_id)
                         self.executions.clear()
+                        self.ended.clear()
                         self._drop_pending()
                         for task in (self.iopub_task, self.shell_task, self.stdin_task):
                             if task:
@@ -554,6 +565,9 @@ class KernelSession:
             self.ask_memory = True
             # What was held before is not this run's doing. This is asked before it
             self._look_again()
+        # Only a cell's latest run takes output that comes late
+        for old in [m for m, c in self.ended.items() if c == cell_id]:
+            del self.ended[old]
         msg_id = self.kc.execute(code, store_history=True, **({"user_expressions": {"tundra_mem": kernel_code.memory(False)}} if self.ask_memory else {}))
         self.executions[msg_id] = ExecutionTracker(
             cell_id=cell_id,
@@ -632,6 +646,10 @@ class KernelSession:
             if self.kc is not kc:
                 return
             ok = not f.cancelled() and f.exception() is None and _answer(f.result(), "tundra") is True
+            # A joined kernel is shared: names were there before Tundra came, and other clients' runs
+            # change them unseen. Its reports still come, but they are not the whole story
+            if ok and getattr(self.km, "join", None):
+                ok = False
             self.watching = ok
             emit_event("kernel_watch", {"watching": ok}, self.session_id)
 
@@ -780,6 +798,8 @@ class KernelSession:
         if not self.km:
             raise RuntimeError(f"Kernel not started for session {self.session_id}")
         emit_event("kernel_status_changed", {"status": "restarting"}, self.session_id)
+        # Its threads end with it
+        self.ended.clear()
         for tracker in list(self.executions.values()):
             emit_event(
                 "execution_completed",
@@ -833,8 +853,14 @@ class KernelSession:
         if self.kc:
             self.kc.input(value)
 
+    def forget(self, cell_id: str) -> None:
+        for old in [m for m, c in self.ended.items() if c == cell_id]:
+            del self.ended[old]
+
     async def stop(self) -> None:
         self._closing = True
+        # Its threads end with it
+        self.ended.clear()
         for task in (self.iopub_task, self.shell_task, self.stdin_task, self.telemetry_task):
             if task:
                 task.cancel()
@@ -961,6 +987,12 @@ class MultiSessionBridge:
                     raise RuntimeError(f"Session '{session_id}' not found")
                 await sess.interrupt()
                 emit_response(request_id, True, {"interrupted": True})
+            elif method == "forget_cell":
+                # Emptied and run, or no longer code: output a thread of an earlier run prints is not its own any more
+                sess = self.sessions.get(session_id)
+                if sess:
+                    sess.forget(str(params["cellId"]))
+                emit_response(request_id, True, {"forgotten": True})
             elif method == "execute":
                 sess = self.sessions.get(session_id)
                 if not sess:

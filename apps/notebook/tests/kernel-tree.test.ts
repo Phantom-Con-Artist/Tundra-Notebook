@@ -86,7 +86,7 @@ describe('agents are told', () => {
       historyAvailable: true,
       kernel: { watching: true, held: {}, notes: { [b.id]: [{ kind: 'old_value', name: 'df', from: b.id, why: 'self', level: 'warning' }] }, ghosts: [{ name: 'cfg', from: 'gone', why: 'deleted' }, { name: 'tmp', from: a.id, why: 'edited' }] }
     })
-    expect(said).toContain("warning: df is now this cell's own result, so the changed code would start from that.")
+    expect(said).toContain("warning: df is now this cell's own result, so its next run would start from that.")
     expect(said).toContain('The kernel holds names no cell makes now; running from the top would not make them: cfg (from a deleted cell), tmp (from an earlier version of cell 1)')
     sessions.disposeAll()
   })

@@ -22,6 +22,10 @@ interface LatestRun {
   status: RunStatus
   /** Order of runs within this kernel life. */
   order: number
+  /** Names the kernel held from this very cell when the run began. */
+  ownBefore: string[]
+  /** Its certain writes are in `held`. */
+  bound?: boolean
 }
 
 interface Tracked {
@@ -34,6 +38,13 @@ interface Tracked {
   held: Map<string, HeldName>
   /** Whether the kernel reports at all, in this kernel life. */
   watching: boolean | null
+  /** Outputs another cell changed since their own cell ran: target cell to the cell that changed it. */
+  /** Outputs another run changed: target cell to each cell that changed it, and that run ('' when unknown). */
+  changedBy: Map<string, Map<string, string>>
+  /** Names the kernel says a run deleted, and that run. */
+  deleted: Map<string, HeldName>
+  /** Cells whose last good run's certain writes are not in `held` yet. */
+  unbound: Set<string>
   /** Work that will change the snapshot when it ends. */
   pending: Set<Promise<unknown>>
   watched: NotebookCell[]
@@ -72,6 +83,15 @@ export class DisciplineService extends EventEmitter {
     this.coordinator.on('run_finished', (run: RunFinished) => this.onRunFinished(run))
     this.coordinator.on('queue_changed', (sessionId: string) => this.schedule(sessionId))
     this.coordinator.on('names_seen', (seen: NamesSeen) => this.onNamesSeen(seen))
+    this.coordinator.on('output_changed', ({ sessionId, cellId, by }: { sessionId: string; cellId: string; by: string }) => {
+      if (!this.sessions.getSession(sessionId)) return
+      const t = this.track(sessionId)
+      // A run from before a restart cannot reach an output of this kernel life
+      if (!t.runs.has(cellId)) return
+      const updaters = t.changedBy.get(cellId) ?? t.changedBy.set(cellId, new Map()).get(cellId)!
+      updaters.set(by, by ? (t.runs.get(by)?.runId ?? '') : '')
+      this.schedule(sessionId)
+    })
     this.coordinator.on('watch', (sessionId: string, watching: boolean) => {
       if (!this.sessions.getSession(sessionId)) return
       this.track(sessionId).watching = watching
@@ -83,6 +103,9 @@ export class DisciplineService extends EventEmitter {
       this.track(sessionId).wrote = new Map()
       this.track(sessionId).held = new Map()
       this.track(sessionId).watching = null
+      this.track(sessionId).changedBy.clear()
+      this.track(sessionId).deleted = new Map()
+      this.track(sessionId).unbound = new Set()
       this.schedule(sessionId)
     })
     this.sessions.on('session_document_changed', ({ sessionId }: { sessionId: string }) => {
@@ -124,7 +147,7 @@ export class DisciplineService extends EventEmitter {
   private track(sessionId: string): Tracked {
     let t = this.tracked.get(sessionId)
     if (!t) {
-      t = { runs: new Map(), order: 0, wrote: new Map(), held: new Map(), watching: null, pending: new Set(), watched: [], timer: null, version: 0, snapshot: null }
+      t = { runs: new Map(), order: 0, wrote: new Map(), held: new Map(), watching: null, changedBy: new Map(), deleted: new Map(), unbound: new Set(), pending: new Set(), watched: [], timer: null, version: 0, snapshot: null }
       this.tracked.set(sessionId, t)
     }
     return t
@@ -134,11 +157,23 @@ export class DisciplineService extends EventEmitter {
     const sess = this.sessions.getSession(run.sessionId)
     if (!sess) return
     const t = this.track(run.sessionId)
+    // Its own run makes its output its own again
+    t.changedBy.delete(run.cellId)
+    // The last run's certain writes first: the kernel says nothing of a write that keeps the same object
+    // Only runs whose writes are not in yet: a few, not every run so far
+    for (const id of t.unbound) {
+      const r = t.runs.get(id)
+      if (!r || r.bound || r.status === 'running') t.unbound.delete(id)
+      else if (id !== run.cellId) this.bindCertain(sess, t, id, r)
+    }
+    const ownBefore: string[] = []
+    for (const [name, h] of t.held) if (h.cell === run.cellId) ownBefore.push(name)
     t.runs.set(run.cellId, {
       order: ++t.order,
       runId: run.runId,
       code: run.code,
-      status: 'running'
+      status: 'running',
+      ownBefore
     })
     this.ledger.begin({ ...run, notebookId: sess.store.getDocument().id })
     void this.facts(sess, run.code).then((facts) => {
@@ -153,8 +188,14 @@ export class DisciplineService extends EventEmitter {
     const run = t?.runs.get(seen.cellId)
     // Only for the run it is about, in this kernel life
     if (!t || run?.runId !== seen.runId) return
-    for (const name of seen.deleted) t.held.delete(name)
-    for (const name of seen.written) t.held.set(name, { cell: seen.cellId, order: run.order })
+    for (const name of seen.deleted) {
+      t.held.delete(name)
+      t.deleted.set(name, { cell: seen.cellId, order: run.order })
+    }
+    for (const name of seen.written) {
+      t.held.set(name, { cell: seen.cellId, order: run.order })
+      t.deleted.delete(name)
+    }
     this.schedule(seen.sessionId)
   }
 
@@ -165,7 +206,10 @@ export class DisciplineService extends EventEmitter {
     const sess = this.sessions.getSession(run.sessionId)
     if (tracked && sess && latest?.runId === run.runId) {
       const { order, code } = latest
-      const { wrote } = tracked
+      const { wrote, held } = tracked
+      const ok = run.status === 'ok'
+      // At once, so the next run started before the names below arrive still binds it first
+      if (ok) tracked.unbound.add(run.cellId)
       const work: Promise<void> = this.names(sess, code).then((n) => {
         // The kernel may have restarted meanwhile
         if (!n || this.disposed || tracked.wrote !== wrote) return
@@ -173,6 +217,7 @@ export class DisciplineService extends EventEmitter {
           const was = wrote.get(name)
           wrote.set(name, { changes: (was?.changes ?? 0) + 1, last: Math.max(order, was?.last ?? 0) })
         }
+        if (ok && tracked.held === held) this.bindCertain(sess, tracked, run.cellId, latest)
         this.schedule(run.sessionId)
       })
       tracked.pending.add(work)
@@ -180,6 +225,23 @@ export class DisciplineService extends EventEmitter {
     }
     this.ledger.finish(run.runId, run)
     this.schedule(run.sessionId)
+  }
+
+  /**
+   * x = 1 when x already is 1 binds x, though the kernel sees the same object and says nothing.
+   * A run that ended well reached every certain write, so the name is this cell's now. Done at once
+   * when the code's names are known, so the next run (Run All) starts from the right maker.
+   */
+  private bindCertain(sess: NotebookSession, t: Tracked, cellId: string, run: LatestRun): void {
+    if (run.status !== 'ok' || run.bound) return
+    const n = this.analyzer.cachedNames(this.python(sess), run.code)
+    if (!n || sess.kernelspecName !== null) return
+    run.bound = true
+    t.unbound.delete(cellId)
+    for (const name of n.writes) {
+      const h = t.held.get(name)
+      if (h && h.order < run.order) t.held.set(name, { cell: cellId, order: run.order })
+    }
   }
 
   /** Output arrives far more often than code changes, so compare only what matters. */
@@ -238,13 +300,16 @@ export class DisciplineService extends EventEmitter {
         .map(async (c): Promise<TreeCell> => {
           const run = t.runs.get(c.id)
           const [names, ranNames] = await Promise.all([this.names(sess, c.source), run ? this.names(sess, run.code) : null])
-          return { id: c.id, names, run: run ? { order: run.order, names: ranNames, done: run.status !== 'running' } : null }
+          // It read a name the kernel held from this cell itself: x = x + 1, run again
+          // Only for accumulation (x += 1, x = x + 1): df = df.dropna() run twice gives the same
+          const fedBySelf = ranNames && run ? run.ownBefore.filter((n) => ranNames.accumulates?.includes(n)) : []
+          return { id: c.id, names, run: run ? { order: run.order, names: ranNames, done: run.status !== 'running', ...(fedBySelf.length ? { fedBySelf } : {}) } : null }
         })
     )
-    // Cells that were deleted may still have left names in the kernel
+    // Cells that were deleted, or are text now, may still have left names in the kernel
     const gone = await Promise.all(
       [...t.runs]
-        .filter(([id]) => !doc.cells.some((c) => c.id === id))
+        .filter(([id]) => !doc.cells.some((c) => c.id === id && c.cell_type === 'code'))
         .map(async ([id, run]) => ({ id, order: run.order, names: await this.names(sess, run.code) }))
     )
     if (t.version !== version || this.disposed) return
@@ -252,7 +317,7 @@ export class DisciplineService extends EventEmitter {
     const stateOf = Object.fromEntries(Object.entries(states).map(([id, s]) => [id, s.state]))
     t.snapshot = {
       sequence: buildSequence(tree, gone, t.wrote),
-      kernel: kernelView(tree, stateOf, t.held, t.watching),
+      kernel: kernelView(tree, stateOf, t.held, t.watching, t.deleted),
       sessionId,
       notebookId: doc.id,
       states,
@@ -269,14 +334,24 @@ export class DisciplineService extends EventEmitter {
     activeCell: string | null,
     queue: string[]
   ): Promise<CellDisciplineState> {
-    if (!cell.source.trim()) {
-      return { cellId: cell.id, state: 'not_run', sourceKey: sourceKey(cell.source), marks: [] }
-    }
     const run = t.runs.get(cell.id)
+    // Emptied while it runs or waits: it still runs or waits
+    if (!cell.source.trim() && activeCell === cell.id) return { cellId: cell.id, state: 'running', sourceKey: sourceKey(cell.source), marks: [] }
+    if (!cell.source.trim()) {
+      // Emptied after it ran: what is still shown came from code that is gone
+      const shows = cell.outputs.length > 0
+      return {
+        cellId: cell.id,
+        state: shows && run && run.status !== 'running' ? 'stale' : 'not_run',
+        sourceKey: sourceKey(cell.source),
+        marks: [],
+        ...(shows && !run ? { savedCodeMatches: false } : {})
+      }
+    }
     const { same, marks } = run
       ? await this.compare(sess, run.code, cell.source)
       : { same: false, marks: [] }
-    const base = { cellId: cell.id, sourceKey: sourceKey(cell.source), marks }
+    const base = { cellId: cell.id, sourceKey: sourceKey(cell.source), marks, ...this.updatedBy(sess, t, cell) }
 
     if (activeCell === cell.id) return { ...base, state: 'running' }
     const queued = queue.indexOf(cell.id)
@@ -292,8 +367,27 @@ export class DisciplineService extends EventEmitter {
       }
     }
     if (run.status === 'running') return { ...base, state: 'running' }
-    if (run.status !== 'ok') return { ...base, state: 'error' }
+    if (run.status !== 'ok') return { ...base, state: 'error', ...(same ? {} : { edited: true }) }
     return { ...base, state: same ? 'fresh' : 'stale' }
+  }
+
+  /** Which other run changed this output, and whether that run still stands. */
+  private updatedBy(sess: NotebookSession, t: Tracked, cell: NotebookCell): Pick<CellDisciplineState, 'outputFrom' | 'outputSuperseded'> {
+    const updaters = t.changedBy.get(cell.id)
+    if (!updaters?.size) return {}
+    // Cleared since: nothing shown was changed by them
+    if (!cell.outputs.length) {
+      t.changedBy.delete(cell.id)
+      return {}
+    }
+    const code = new Set(sess.store.getDocument().cells.filter((c) => c.cell_type === 'code').map((c) => c.id))
+    let first: string | undefined
+    for (const [by, runId] of updaters) {
+      const gone = !by || !runId || t.runs.get(by)?.runId !== runId || !code.has(by)
+      if (gone) return { outputFrom: by, outputSuperseded: true }
+      first ??= by
+    }
+    return first === undefined ? {} : { outputFrom: first }
   }
 
   private async compare(
@@ -320,7 +414,9 @@ export class DisciplineService extends EventEmitter {
   }
 
   private async names(sess: NotebookSession, source: string): Promise<NameFacts | null> {
-    if (sess.kernelspecName !== null || !source.trim()) return null
+    if (sess.kernelspecName !== null) return null
+    // An empty cell makes and reads nothing; it is not a cell that cannot be read
+    if (!source.trim()) return { reads: [], maybeReads: [], writes: [], maybeWrites: [], mutations: [], builtins: [], opaque: [] }
     return this.analyzer.names(this.python(sess), source)
   }
 

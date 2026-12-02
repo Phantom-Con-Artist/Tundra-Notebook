@@ -61,6 +61,11 @@ describe.skipIf(!existsSync(python))('a kernel on another machine', () => {
     expect(o).toMatchObject({ alive: false, deleted: 1, leak: false })
     expect(r.stderr).not.toContain('SECRETKEY')
   }, 45_000)
+  it('a joined kernel is never said to be watched: others change its names unseen', () => {
+    const r = spawnSync(python, ['tests/fixtures/watch_join_check.py', 'resources/python'], { encoding: 'utf8', timeout: 20_000 })
+    expect(r.status, r.stderr).toBe(0)
+    expect(JSON.parse(r.stdout.trim())).toEqual({ own: [true, true], joined: [false, false] })
+  })
   it('joins a kernel that runs there, leaves it running, and asks it about packages and files', () => {
     const r = spawnSync(python, ['tests/fixtures/remote_join_check.py', 'resources/python'], { encoding: 'utf8', timeout: 40_000 })
     expect(r.status, r.stderr).toBe(0)
@@ -318,6 +323,24 @@ describe('pictures for agents', () => {
 })
 
 const kernelPython = join(homedir(), '.tundra-notebook/default-kernel/bin/python')
+const jupyter = spawnSync('which', ['jupyter'], { encoding: 'utf8' }).stdout.trim()
+const hasServer = !!jupyter && spawnSync(jupyter, ['server', '--version'], { encoding: 'utf8' }).status === 0
+describe.skipIf(!existsSync(python) || !hasServer)('a kernel joined on a real Jupyter server, shared with another client', () => {
+  it('is not said to be watched, reads their names, and is left running', () => {
+    const r = spawnSync(python, ['tests/fixtures/joined_live_check.py', 'resources/python', jupyter], { encoding: 'utf8', timeout: 120_000 })
+    expect(r.status, r.stderr).toBe(0)
+    expect(JSON.parse(r.stdout.trim().split('\n').at(-1)!)).toEqual({
+      watching: false,
+      said: [false],
+      reads_theirs: { text: 'from them\n', written: [[]] },
+      ours: { text: '', written: [['x']] },
+      // Their runs are never reported as a cell's here
+      their_reports: [],
+      sees_theirs: { text: '999\n', written: [[]] },
+      still_there: true
+    })
+  }, 150_000)
+})
 describe.skipIf(!existsSync(python) || !existsSync(kernelPython))('what a run wrote, as the kernel saw it', () => {
   it('is told for every run, and the watching leaves nothing behind', () => {
     const r = spawnSync(python, ['tests/fixtures/watch_check.py', 'resources/python', kernelPython], { encoding: 'utf8', timeout: 90_000 })
@@ -337,6 +360,17 @@ describe.skipIf(!existsSync(python) || !existsSync(kernelPython))('what a run wr
     expect(o.quiet[1].map((x: [string]) => x[0])).toEqual(['execution_output'])
     expect(o.bad).toEqual(said(['Bad', 'b']))
     expect(o.many).toEqual([5001, true])
+    // A cell that runs another: one report, for the whole of it
+    expect(o.nested).toEqual(said(['na', 'nb', 'nc']))
+    // The person's private names are theirs; IPython's history is not
+    expect(o.private).toEqual(said(['_cfg']))
+    expect(o.history).toEqual(said([]))
+    expect(o.late).toEqual([['execution_stream', o.late_cell, 'from bg\n']])
+    expect(o.dunder).toEqual(said(['__version__']))
+    expect(o.late_clear).toEqual(['execution_clear_output', 'execution_stream', 'execution_clear_output', 'execution_stream'])
+    expect(o.forgotten).toEqual([])
+    // Printed by a thread of cell A while cell B runs: A's, not B's
+    expect(o.thread_while_other).toEqual({ b: ['B\n'], a: ['from A\n'] })
     expect(o.reset.written).toEqual([])
     expect(o.reset.deleted.length).toBeGreaterThan(5000)
     expect(o.after_reset).toEqual(said(['r']))

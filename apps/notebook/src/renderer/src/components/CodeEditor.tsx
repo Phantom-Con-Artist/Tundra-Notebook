@@ -80,7 +80,7 @@ export function CodeEditor({ cellId, type, value, focused, discipline, baseline 
     let applying = false
     const store = useNotebookStore
     const sync = createEditSync({
-      send: (text) => window.tundra.updateCell(cellId, text),
+      send: (text, base) => window.tundra.updateCell(cellId, text, base),
       latest: () => {
         const { cellsById, doc } = store.getState()
         const cell = cellsById.get(cellId)

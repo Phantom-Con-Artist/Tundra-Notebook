@@ -16,7 +16,7 @@ import { insertAt, runCommand } from './lib/actions'
 import { available, globalCommand, where } from './lib/commands'
 import { commandFor, isDoubleKey } from './lib/keymap'
 import { connectAgents, useAgentStore } from './stores/agent-store'
-import { connect, isPlaceholder, useActiveSession, useNotebookStore } from './stores/notebook-store'
+import { connect, isPlaceholder, useActiveSession, useActiveSessionId, useNotebookStore } from './stores/notebook-store'
 import { applyTheme, useUiStore, type Theme } from './stores/ui-store'
 
 const DOUBLE_MS = 600
@@ -67,7 +67,8 @@ export default function App() {
   const session = useActiveSession()
   const view = useUiStore((s) => s.view)
   const numbered = useUiStore((s) => s.agentsOpen || s.side === 'sequence' || s.side === 'flow' || s.side === 'history' || s.side === 'git')
-  const reading = useAgentStore((s) => '' in s.touching)
+  const activeSession = useActiveSessionId()
+  const reading = useAgentStore((s) => s.touching['']?.sessionId === activeSession)
   const [sheet, setSheet] = useState<HTMLElement | null>(null)
   // The Vault is shown when chosen, and whenever no real notebook is active
   const home = isPlaceholder(session) || view === 'home'

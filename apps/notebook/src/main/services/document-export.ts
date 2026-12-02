@@ -3,6 +3,8 @@ import { randomUUID } from 'crypto'
 import { promises as fs } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import type { DisciplineSnapshot } from '@shared/discipline'
+import { doubts } from '@shared/export-marks'
 import type { CellOutput, NotebookDocument } from '@shared/types'
 
 const text = (v: unknown): string => (Array.isArray(v) ? v.join('') : typeof v === 'string' ? v : '')
@@ -20,13 +22,17 @@ function fence(body: string, lang = ''): string {
   return `${f}${lang}\n${body.replace(/\n$/, '')}\n${f}`
 }
 
+/** Text that stays text in Markdown, on one line. */
+const escapeMd = (t: string): string => t.replace(/\s+/g, ' ').replace(/([\\`*_[\]<>#|~])/g, '\\$1')
+
 export interface MarkdownExport {
   markdown: string
   /** Files that go in a folder beside it. */
   images: Array<{ name: string; data: Buffer }>
 }
 
-export function toMarkdown(doc: NotebookDocument, folder: string): MarkdownExport {
+export function toMarkdown(doc: NotebookDocument, folder: string, snapshot: DisciplineSnapshot | null = null): MarkdownExport {
+  const found = doubts(doc.cells, snapshot)
   const images: MarkdownExport['images'] = []
   const parts: string[] = []
   const output = (o: CellOutput): void => {
@@ -49,10 +55,14 @@ export function toMarkdown(doc: NotebookDocument, folder: string): MarkdownExpor
     }
   }
   for (const c of doc.cells) {
-    if (!c.source.trim()) continue
+    // An emptied cell that still shows output is kept, with its mark
+    if (!c.source.trim() && !(c.cell_type === 'code' && c.outputs.length)) continue
     if (c.cell_type === 'markdown') parts.push(c.source.trim())
     else {
-      parts.push(fence(c.source, c.cell_type === 'code' ? 'python' : ''))
+      if (c.source.trim()) parts.push(fence(c.source, c.cell_type === 'code' ? 'python' : ''))
+      // Only what a reader must know: this output may not belong to this code
+      const d = found.get(c.id)
+      if (d) parts.push(`> **${d.word}.** ${escapeMd(d.say)}`)
       c.outputs.forEach(output)
     }
   }

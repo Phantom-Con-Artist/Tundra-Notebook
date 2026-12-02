@@ -6,6 +6,7 @@ import { dirname, join } from 'path'
 import { app } from 'electron'
 import * as pty from 'node-pty'
 import { BRIEFING } from '@shared/agent-briefing'
+import { defaultShell, launchable } from './services/win-launch'
 
 /** The first thing an agent does in a terminal. */
 const OPENING =
@@ -65,7 +66,7 @@ export class PtyManager extends EventEmitter {
       TUNDRA_NOTEBOOK_PATH: options.notebookPath || ''
     }
 
-    let command = process.env.SHELL || '/bin/bash'
+    let command = defaultShell()
     let args: string[] = []
 
     if (options.cli !== 'shell') {
@@ -91,7 +92,9 @@ export class PtyManager extends EventEmitter {
       }
     }
 
-    const child = pty.spawn(command, args, {
+    // On Windows node-pty takes an escaped command line as one string, which a .cmd shim needs
+    const l = launchable(command, args)
+    const child = pty.spawn(l.file, l.verbatim ? l.args.join(' ') : l.args, {
       name: 'xterm-256color',
       cols: 80,
       rows: 24,

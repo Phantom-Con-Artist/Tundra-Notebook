@@ -19,6 +19,7 @@ import type { CellHistory } from './services/cell-history'
 import type { RenameResult } from './services/export-service'
 import { htmlText, keep, readOutputs, settle, type ImageContent, type Media } from './services/output-reader'
 import { EMPTY, oldInputs, planFor } from '@shared/sequence'
+import { doubts } from '@shared/export-marks'
 import type { Arctic } from './services/arctic'
 import type { GitDesk } from './services/git-desk'
 import { around, buildFlow, flowMermaid, flowOutline } from '@shared/flow'
@@ -82,6 +83,12 @@ const ACTIVITY: Record<string, AgentActivity['kind']> = {
 }
 
 /** The notebook's own word for it. */
+/** The screen's word on a cell's output beyond its state, for agents: old input, the kernel's notes, saved output. */
+function doubtField(cells: NotebookCell[], snapshot: DisciplineSnapshot | null, id: string): { doubt?: string } {
+  const d = doubts(cells, snapshot).get(id)
+  return d ? { doubt: `${d.word}. ${d.say}` } : {}
+}
+
 const kindOf = (c: NotebookCell): 'code' | 'text' | 'raw' => (c.cell_type === 'markdown' ? 'text' : c.cell_type)
 
 /** Every existing cell a call with several steps is about. */
@@ -122,7 +129,9 @@ const text = (value: unknown, isError = false) => ({
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
 
-const RefShape = { cellId: z.string().optional(), index: z.number().int().min(0).optional() }
+const IndexArg = z.number().int().min(0).optional().describe('0-based position (cell 1 is index 0). Prefer cellId: positions shift when cells are added or removed.')
+const RefShape = { cellId: z.string().optional(), index: IndexArg }
+const VersionArg = z.string().max(64).optional().describe('The version from your last read. Refused if the cell is different now.')
 const Source = z.string().max(1_000_000)
 const StepShape = { ...RefShape, version: z.string().max(64).optional().describe('The version from the last read. The whole change is refused if the cell is different now.') }
 const BatchStepSchema = z.discriminatedUnion('op', [
@@ -159,11 +168,15 @@ export function describeNotebook(sess: NotebookSession, snapshot: DisciplineSnap
     `Kernel: ${sess.kernelStatus}${sess.remote ? `, on ${sess.remote}, another machine. Files and packages are there, not here; the package tools work there.${sess.joined ? ' Its kernel is the person\'s own, shared with their notebook there.' : ''}` : ''}`,
     empty ? 'This notebook is EMPTY. Ask the person what they want to make.' : `${doc.cells.length} cells, ${code.length} with code.`
   ]
+  // The same doubts the screen shows: old input, updated by another run, the kernel's notes, saved output
+  const found = doubts(doc.cells, snapshot)
   doc.cells.forEach((c, i) => {
-    const state = c.cell_type === 'code' ? (c.source.trim() ? (snapshot?.states[c.id]?.state ?? 'not_run') : 'empty') : c.cell_type
+    const state = c.cell_type === 'code' ? (c.source.trim() || c.outputs.length ? (snapshot?.states[c.id]?.state ?? 'not_run') : 'empty') : c.cell_type
+    const doubt = found.get(c.id)
     lines.push('', `Cell ${i + 1} (index ${i}, cellId ${c.id}, version ${versionOf(c)}) ${c.cell_type === 'code' ? `code, ${state}` : kindOf(c)}`, c.source || '(empty)')
     const uses = (snapshot?.sequence?.links ?? []).filter((l) => l.to === c.id)
-    if (uses.length) lines.push(`uses: ${uses.map((l) => `${l.names.join(', ')} from cell ${numbers.get(l.from)! + 1}${l.status === 'old' ? ' (that cell ran again later)' : ''}`).join('; ')}`)
+    if (uses.length) lines.push(`uses: ${uses.map((l) => `${l.names.join(', ')} from cell ${numbers.get(l.from)! + 1}${l.status === 'old' ? ' (that cell ran again later)' : l.status === 'other' ? ' (but the kernel has it from another cell)' : ''}`).join('; ')}`)
+    if (doubt && state === 'fresh') lines.push(`doubt: ${doubt.word}. ${doubt.say}`)
     for (const m of snapshot?.sequence?.missing[c.id] ?? []) {
       lines.push(`warning: uses ${m.name}, which ${m.definedBelow ? `is only defined below, in cell ${numbers.get(m.definedBelow)! + 1}` : 'no cell defines'}`)
     }
@@ -171,7 +184,7 @@ export function describeNotebook(sess: NotebookSession, snapshot: DisciplineSnap
     for (const n of snapshot?.kernel?.notes[c.id] ?? []) lines.push(`${n.level}: ${sayNote(n, (id) => (numbers.has(id) ? numbers.get(id)! + 1 : null))}`)
     if (c.outputs.length) {
       const out = formatOutputsForMcp(c.outputs)
-      lines.push(`output${state === 'fresh' ? '' : ' (may not match this code)'}:`, out.length > MAX_CELL_OUTPUT ? `${out.slice(0, MAX_CELL_OUTPUT)}\n… shortened; use tundra_read_cell for all of it` : out)
+      lines.push(`output${state === 'fresh' && !doubt ? '' : ' (may not match this code)'}:`, out.length > MAX_CELL_OUTPUT ? `${out.slice(0, MAX_CELL_OUTPUT)}\n… shortened; tundra_read_output has all of it, in pages, with its pictures` : out)
     }
   })
   const ghosts = snapshot?.kernel?.ghosts ?? []
@@ -180,6 +193,10 @@ export function describeNotebook(sess: NotebookSession, snapshot: DisciplineSnap
   }
   return lines.join('\n')
 }
+
+/** Open notebooks git did not update, because the person changed or ran them meanwhile. */
+const keptNote = (kept: string[]): { kept?: string } =>
+  kept.length ? { kept: `${kept.join(', ')} kept ${kept.length === 1 ? 'its' : 'their'} open cells, changed or running meanwhile: the files on disk are the branch's, the open ${kept.length === 1 ? 'notebook is' : 'notebooks are'} not. The Git panel asks the person which to keep.` } : {}
 
 /** Many times the largest notebook edit. */
 const MAX_BODY = 32 * 1024 * 1024
@@ -253,10 +270,31 @@ export class TundraMcpServer extends EventEmitter {
       version: '0.1.0'
     }, { instructions: readOnly ? `${BRIEFING}\n\n${READ_ONLY_NOTE}` : BRIEFING })
     const offered = server.tool.bind(server) as (...args: unknown[]) => unknown
+    // The notebook this connection works in. The person may switch tabs or close it while the agent
+    // works: then a call must not land in another notebook, but say so. Reading the notebook moves here
+    let pinned: string | null = null
+    const MOVES = new Set(['tundra_read_notebook', 'tundra_list_cells', 'tundra_get_notebook_info'])
+    const ANYWHERE = new Set(['tundra_list_sessions', 'tundra_detect_gpu'])
     // Every call is announced as it starts and ends, so the cell can show it
     server.tool = ((name: string, ...rest: unknown[]) => {
       const handler = rest.at(-1) as (args: Record<string, unknown>, extra: unknown) => Promise<unknown>
       const seen = async (args: Record<string, unknown>, extra: unknown): Promise<unknown> => {
+        const now = this.sessions.getActiveSession()
+        if (!ANYWHERE.has(name)) {
+          if (pinned && pinned !== now.sessionId && !MOVES.has(name)) {
+            const was = this.sessions.getSession(pinned)
+            return text(
+              was
+                ? `The person switched notebooks: you were working in ${was.store.getDocument().name}, and ${now.store.getDocument().name} is in front now. Nothing was done. Call tundra_read_notebook to work in the one in front, or ask the person to switch back.`
+                : `The notebook you were working in was closed. Nothing was done. Call tundra_read_notebook to see the one in front.`,
+              true
+            )
+          }
+          pinned = now.sessionId
+        }
+        return announced(args, extra)
+      }
+      const announced = async (args: Record<string, unknown>, extra: unknown): Promise<unknown> => {
         const kind = ACTIVITY[name]
         if (!kind) return handler(args, extra)
         const sess = this.sessions.getActiveSession()
@@ -282,9 +320,15 @@ export class TundraMcpServer extends EventEmitter {
           if (kind === 'adding') tell('start', sess.store.getDocument().cells.find((c) => !before.has(c.id))?.id ?? null)
           return result
         } finally {
-          if (kind !== 'reading' && kind !== 'running') {
+          // A preview changes nothing; what changed meanwhile is the person's, unless the agent's tool wrote it
+          if (kind !== 'reading' && kind !== 'running' && args.preview !== true && args.apply !== false) {
             const doc = sess.store.getDocument()
-            const changes = cellChanges([...known.values()], doc.cells)
+            const byId = new Map(doc.cells.map((c) => [c.id, c]))
+            // Git and restoring a version replace the notebook whole, with text no tool wrote
+            const wholeDoc = /^tundra_(git_|restore_version|python_to_cells)/.test(name)
+            const changes = cellChanges([...known.values()], doc.cells).filter(
+              (ch) => wholeDoc || (ch.kind !== 'changed' && ch.kind !== 'added') || byId.get(ch.cellId)?.metadata.tundra?.lastEditedBy?.startsWith('mcp:')
+            )
             if (changes.length) this.emit('change', { sessionId: sess.sessionId, notebookId: doc.id, tool: name, changes } satisfies AgentChange)
           }
           tell('end', at)
@@ -446,15 +490,19 @@ export class TundraMcpServer extends EventEmitter {
       {},
       async () => {
         this.recordToolCall('tundra_list_cells')
-        const doc = active().store.getDocument()
-        const states = this.discipline(active().sessionId)?.states
+        const sess = active()
+        const snapshot = await this.settled(sess.sessionId)
+        const doc = sess.store.getDocument()
+        const states = snapshot?.states
+        const found = doubts(doc.cells, snapshot)
         const summary = doc.cells.map((cell, index) => ({
           cell: index + 1,
           index,
           id: cell.id,
           kind: kindOf(cell),
           version: versionOf(cell),
-          ...(cell.cell_type === 'code' ? { state: cell.source.trim() ? (states?.[cell.id]?.state ?? 'not_run') : 'empty', hasOutput: cell.outputs.length > 0 } : {}),
+          ...(cell.cell_type === 'code' ? { state: cell.source.trim() || cell.outputs.length ? (states?.[cell.id]?.state ?? 'not_run') : 'empty', hasOutput: cell.outputs.length > 0 } : {}),
+          ...(found.get(cell.id) ? { doubt: `${found.get(cell.id)!.word}. ${found.get(cell.id)!.say}` } : {}),
           firstLine: cell.source.trim().split('\n')[0].slice(0, 100)
         }))
         return {
@@ -472,29 +520,40 @@ export class TundraMcpServer extends EventEmitter {
       },
       async ({ cellId, index }) => {
         this.recordToolCall('tundra_read_cell')
-        const cell = resolveCell(cellId, index)
+        // One notebook for the whole call, and its states with every edit so far in them
+        const sess = active()
+        const cell = resolveCell(cellId, index, sess)
         if (!cell) {
           return {
             isError: true,
             content: [{ type: 'text', text: 'Cell not found.' }]
           }
         }
+        const snapshot = await this.settled(sess.sessionId)
+        const outputsText = cell.cell_type === 'code' ? formatOutputsForMcp(cell.outputs) : ''
+        const MAX_READ = 20_000
         return {
           content: [
             {
               type: 'text',
               text: JSON.stringify(
                 {
-                  cell: active().store.getDocument().cells.indexOf(cell) + 1,
+                  cell: numberOf(cell.id, sess),
                   id: cell.id,
                   kind: kindOf(cell),
                   version: versionOf(cell),
-                  state: cell.cell_type === 'code' ? (this.discipline(active().sessionId)?.states[cell.id]?.state ?? 'not_run') : undefined,
+                  state: cell.cell_type === 'code' ? (snapshot?.states[cell.id]?.state ?? 'not_run') : undefined,
+                  // What the screen says about this output beyond its state: old input, the kernel's notes, saved output
+                  ...doubtField(sess.store.getDocument().cells, snapshot, cell.id),
                   execution_count: cell.execution_count,
                   tundra: cell.metadata.tundra,
                   source: cell.source,
                   // Text cells have no output; saying so beats an empty string
-                  ...(cell.cell_type === 'code' ? { outputsText: formatOutputsForMcp(cell.outputs) } : { note: 'Text cell: the source is Markdown. It cannot be run.' })
+                  ...(cell.cell_type === 'code'
+                    ? outputsText.length > MAX_READ
+                      ? { outputsText: `${outputsText.slice(0, MAX_READ)}\n… shortened; tundra_read_output has all of it in pages, with its pictures`, outputCut: outputsText.length - MAX_READ }
+                      : { outputsText }
+                    : { note: 'Text cell: the source is Markdown. It cannot be run.' })
                 },
                 null,
                 2
@@ -507,23 +566,29 @@ export class TundraMcpServer extends EventEmitter {
 
     server.tool(
       'tundra_insert_cell',
-      'Insert a new cell: code (Python), or text (cellType markdown, for headings, prose and $math$).',
+      'Insert a new cell: code (Python), or text (cellType markdown, for headings, prose and $math$). Place it by a cell (anchor and place), which stays right when the person adds or removes cells; or by index; or at the end.',
       {
-        index: z.number().int().min(0).optional().describe('0-based index; defaults to end of notebook'),
+        anchor: z.string().optional().describe('cellId of the cell to put it next to'),
+        place: z.enum(['before', 'after']).default('after').describe('Before or after the anchor'),
+        index: z.number().int().min(0).optional().describe('0-based index, when there is no anchor; defaults to the end'),
         cellType: z.enum(['code', 'markdown']).default('code'),
         source: z.string().default('')
       },
-      async ({ index, cellType, source }) => {
+      async ({ anchor, place, index, cellType, source }) => {
         this.recordToolCall('tundra_insert_cell')
         const store = active().store
         const doc = store.getDocument()
-        const targetIndex = typeof index === 'number' ? index : doc.cells.length
+        const at = anchor === undefined ? -1 : doc.cells.findIndex((c) => c.id === anchor)
+        if (anchor !== undefined && at < 0) return text('The anchor cell is not in the notebook now; it may have been deleted. Read the notebook again.', true)
+        const targetIndex = anchor !== undefined ? at + (place === 'after' ? 1 : 0) : typeof index === 'number' ? index : doc.cells.length
         const cell = store.insertCell(targetIndex, cellType, source, 'mcp:tundra_insert_cell')
+        // Where it really went: past the end means at the end
+        const placed = store.getDocument().cells.findIndex((c) => c.id === cell.id)
         return {
           content: [
             {
               type: 'text',
-              text: JSON.stringify({ inserted: true, index: targetIndex, ...(await after(cell.id)) })
+              text: JSON.stringify({ inserted: true, index: placed, ...(await after(cell.id)) })
             }
           ]
         }
@@ -534,10 +599,9 @@ export class TundraMcpServer extends EventEmitter {
       'tundra_edit_cell',
       'Replace the source of an existing cell, code or text. Its kind stays the same; use tundra_set_cell_type to change that.',
       {
-        cellId: z.string().optional(),
-        index: z.number().int().min(0).optional(),
+        ...RefShape,
         source: Source,
-        version: z.string().max(64).optional().describe('The version from your last read. Refused if the cell is different now.')
+        version: VersionArg
       },
       async ({ cellId, index, source, version }) => {
         this.recordToolCall('tundra_edit_cell')
@@ -555,17 +619,15 @@ export class TundraMcpServer extends EventEmitter {
 
     server.tool(
       'tundra_delete_cell',
-      'Delete a cell from the active Tundra Notebook.',
-      {
-        cellId: z.string().optional(),
-        index: z.number().int().min(0).optional()
-      },
-      async ({ cellId, index }) => {
+      'Delete a cell from the active Tundra Notebook. Pass the version from your last read, so a cell the person changed meanwhile is not lost.',
+      { ...RefShape, version: VersionArg },
+      async ({ cellId, index, version }) => {
         this.recordToolCall('tundra_delete_cell')
         const cell = resolveCell(cellId, index)
         if (!cell) {
           return { isError: true, content: [{ type: 'text', text: 'Cell not found.' }] }
         }
+        if (version !== undefined && version !== versionOf(cell)) return text(`Cell ${numberOf(cell.id)} changed since you read it, so it was not deleted. Read it again.`, true)
         active().store.deleteCell(cell.id)
         return {
           content: [{ type: 'text', text: JSON.stringify({ deleted: true, id: cell.id }) }]
@@ -576,15 +638,12 @@ export class TundraMcpServer extends EventEmitter {
     server.tool(
       'tundra_set_cell_type',
       'Change what kind of cell it is: code (Python) or markdown (text). The source is kept; turning code into text discards its output.',
-      {
-        cellId: z.string().optional(),
-        index: z.number().int().min(0).optional(),
-        cellType: z.enum(['code', 'markdown'])
-      },
-      async ({ cellId, index, cellType }) => {
+      { ...RefShape, cellType: z.enum(['code', 'markdown']), version: VersionArg },
+      async ({ cellId, index, cellType, version }) => {
         this.recordToolCall('tundra_set_cell_type')
         const cell = resolveCell(cellId, index)
         if (!cell) return { isError: true, content: [{ type: 'text', text: 'Cell not found.' }] }
+        if (version !== undefined && version !== versionOf(cell)) return text(`Cell ${numberOf(cell.id)} changed since you read it, so nothing was changed. Read it again.`, true)
         if (cell.cell_type !== cellType) active().store.updateCellType(cell.id, cellType)
         return { content: [{ type: 'text', text: JSON.stringify({ id: cell.id, kind: cellType === 'code' ? 'code' : 'text' }) }] }
       }
@@ -592,19 +651,26 @@ export class TundraMcpServer extends EventEmitter {
 
     server.tool(
       'tundra_move_cell',
-      'Move a cell, code or text, so it becomes the cell at toIndex (0-based). A cell must come after the cells whose names it uses.',
+      'Move a cell, code or text: next to another cell (anchor and place), which stays right when the person adds or removes cells; or to toIndex (0-based). A cell must come after the cells whose names it uses.',
       {
-        cellId: z.string().optional(),
-        index: z.number().int().min(0).optional(),
-        toIndex: z.number().int().min(0)
+        ...RefShape,
+        anchor: z.string().optional().describe('cellId of the cell to put it next to'),
+        place: z.enum(['before', 'after']).default('after').describe('Before or after the anchor'),
+        toIndex: z.number().int().min(0).optional().describe('0-based position it should have afterwards, when there is no anchor'),
+        version: VersionArg
       },
-      async ({ cellId, index, toIndex }) => {
+      async ({ cellId, index, anchor, place, toIndex, version }) => {
         this.recordToolCall('tundra_move_cell')
         const cell = resolveCell(cellId, index)
         if (!cell) return { isError: true, content: [{ type: 'text', text: 'Cell not found.' }] }
+        if (version !== undefined && version !== versionOf(cell)) return text(`Cell ${numberOf(cell.id)} changed since you read it, so it was not moved. Read it again.`, true)
+        if (anchor === undefined && toIndex === undefined) return text('Say where: anchor (a cellId) and place, or toIndex.', true)
+        if (anchor === cell.id) return text('A cell cannot be moved next to itself.', true)
         const { store } = active()
         const cells = store.getDocument().cells.filter((c) => c.id !== cell.id)
-        cells.splice(Math.min(toIndex, cells.length), 0, cell)
+        const at = anchor === undefined ? -1 : cells.findIndex((c) => c.id === anchor)
+        if (anchor !== undefined && at < 0) return text('The anchor cell is not in the notebook now; it may have been deleted. Read the notebook again.', true)
+        cells.splice(anchor !== undefined ? at + (place === 'after' ? 1 : 0) : Math.min(toIndex!, cells.length), 0, cell)
         store.replaceCells(cells)
         return { content: [{ type: 'text', text: JSON.stringify({ moved: true, id: cell.id, cell: cells.indexOf(cell) + 1 }) }] }
       }
@@ -828,8 +894,8 @@ export class TundraMcpServer extends EventEmitter {
       { action: z.enum(['create', 'switch']), name: z.string().min(1).max(200) },
       ({ action, name }) =>
         git('tundra_git_branch', async (desk, sess) => {
-          await (action === 'create' ? desk.createBranch(sess, name) : desk.switchBranch(sess, name))
-          return { branch: name, next: 'Read the notebook again: its cells may be different now.' }
+          const kept = action === 'create' ? (await desk.createBranch(sess, name), []) : await desk.switchBranch(sess, name)
+          return { branch: name, ...keptNote(kept), next: 'Read the notebook again: its cells may be different now.' }
         })
     )
 
@@ -852,8 +918,8 @@ export class TundraMcpServer extends EventEmitter {
             return p.kind === 'nothing' ? { nothing: 'There is nothing to merge.' } : { ...p, next: p.others.length ? 'Files that are not notebooks conflict. Only a terminal can merge these.' : p.conflicts.length ? 'Ask the person about each cell.' : 'Call again with apply, head and other.' }
           }
           if (!head || !other) throw new Error('Pass head and other from the first call.')
-          await desk.merge(sess, name, chosen, head, other)
-          return { merged: name, next: 'Read the notebook again: its cells may be different now.' }
+          const kept = await desk.merge(sess, name, chosen, head, other)
+          return { merged: name, ...keptNote(kept), next: 'Read the notebook again: its cells may be different now.' }
         })
     )
 
@@ -929,7 +995,19 @@ export class TundraMcpServer extends EventEmitter {
         this.recordToolCall('tundra_search')
         const { cells } = active().store.getDocument()
         const hits = searchCells(cells, query, matchCase, kind)
-        return text({ matches: hits.length, limited: hits.length >= 200, hits: hits.map(({ kind: k, ...h }) => ({ ...h, kind: k === 'markdown' ? 'text' : k })) })
+        // Each hit with what an edit needs (its version) and whether its cell can be believed
+        const snapshot = this.discipline(active().sessionId)
+        const found = doubts(cells, snapshot)
+        const byId = new Map(cells.map((c) => [c.id, c]))
+        return text({
+          matches: hits.length,
+          limited: hits.length >= 200,
+          hits: hits.map(({ kind: k, ...h }) => {
+            const c = byId.get(h.cellId)!
+            const d = found.get(h.cellId)
+            return { ...h, kind: k === 'markdown' ? 'text' : k, version: versionOf(c), ...(k === 'code' ? { state: snapshot?.states[h.cellId]?.state ?? 'not_run' } : {}), ...(d ? { doubt: `${d.word}. ${d.say}` } : {}) }
+          })
+        })
       }
     )
 
@@ -1109,7 +1187,8 @@ export class TundraMcpServer extends EventEmitter {
         this.recordToolCall('tundra_wait')
         const cell = resolveCell(cellId, index)
         if (!cell) return text('Cell not found.', true)
-        const r = await this.runs.report(active(), cell.id, wait * 1000, progress(extra))
+        // Waiting on a cell that asks the person something waits for their answer
+        const r = await this.runs.report(active(), cell.id, wait * 1000, progress(extra), true)
         return answer([r.report], r.images)
       }
     )
@@ -1117,8 +1196,11 @@ export class TundraMcpServer extends EventEmitter {
     server.tool('tundra_interrupt', 'Stop the cell that is running now. Variables are kept. Queued cells are not run.', {}, async () => {
       this.recordToolCall('tundra_interrupt')
       try {
-        await this.coordinator.interruptKernel(active().sessionId)
-        return text('Asked the kernel to stop. Use tundra_wait on the cell to see how it ended.')
+        const sess = active()
+        // As described: queued cells do not run, whoever queued them
+        const dropped = this.coordinator.dropQueue(sess.sessionId)
+        await this.coordinator.interruptKernel(sess.sessionId)
+        return text(`Asked the kernel to stop.${dropped ? ` ${dropped} queued ${dropped === 1 ? 'cell was' : 'cells were'} taken off the queue.` : ''} Use tundra_wait on the cell to see how it ended.`)
       } catch (err) {
         return text(message(err), true)
       }
@@ -1135,12 +1217,16 @@ export class TundraMcpServer extends EventEmitter {
         if (cell.cell_type !== 'code') return text('Text cells have no output.', true)
         const all = plainOutput(cell.outputs)
         const body = search ? all.split('\n').map((l, i) => `${i + 1}: ${l}`).filter((l) => l.includes(search)).join('\n') : all
-        const state = this.discipline(active().sessionId)?.states[cell.id]?.state ?? 'not_run'
+        const sess = active()
+        const snapshot = await this.settled(sess.sessionId)
+        const state = snapshot?.states[cell.id]?.state ?? 'not_run'
+        const doubt = doubtField(sess.store.getDocument().cells, snapshot, cell.id)
+        const errorStands = state === 'error' && !snapshot?.states[cell.id]?.edited && !doubt.doubt?.startsWith('OLD INPUT')
         const number = numberOf(cell.id)
         const read = offset === 0 && !search ? await readOutputs(cell.outputs, cell.source, this.media) : null
         return {
           content: [
-            { type: 'text' as const, text: JSON.stringify({ cell: number, state, trustworthy: state === 'fresh' || state === 'error', characters: body.length, from: offset, text: body.slice(offset, offset + limit) || '(no text)', ...(offset + limit < body.length ? { next: `offset: ${offset + limit}` } : {}), ...(read?.error ? { error: read.error } : {}), ...(read?.files.length ? { files: read.files } : {}) }, null, 2) },
+            { type: 'text' as const, text: JSON.stringify({ cell: number, state, trustworthy: errorStands || (state === 'fresh' && !doubt.doubt), ...doubt, characters: body.length, from: offset, text: body.slice(offset, offset + limit) || '(no text)', ...(offset + limit < body.length ? { next: `offset: ${offset + limit}` } : {}), ...(read?.error ? { error: read.error } : {}), ...(read?.files.length ? { files: read.files } : {}) }, null, 2) },
             ...(read?.images ?? [])
           ]
         }
@@ -1229,8 +1315,10 @@ export class TundraMcpServer extends EventEmitter {
       const flow = buildFlow(doc.cells.map((c) => ({ id: c.id, type: c.cell_type, source: c.source })), snapshot?.sequence ?? EMPTY)
       if (!flow.bands.length) throw new Error('This notebook has no code to draw.')
       // As the rings say it: fresh code on input that is out of date is not fresh
-      const states: Record<string, { state: CellState | 'old input' }> = { ...snapshot?.states }
+      const states: Record<string, { state: CellState | 'old input' | (string & {}) }> = { ...snapshot?.states }
       for (const id of oldInputs(snapshot?.sequence ?? EMPTY, snapshot?.sequence?.order ?? [], snapshot?.states ?? {}).keys()) states[id] = { state: 'old input' }
+      // The other doubts the screen shows on a fresh cell, by their own word
+      for (const [id, d] of doubts(doc.cells, snapshot)) if (states[id]?.state === 'fresh') states[id] = { state: d.word.toLowerCase() }
       return { snapshot, doc, flow, cell, states }
     }
 
@@ -1282,6 +1370,8 @@ export class TundraMcpServer extends EventEmitter {
         this.recordToolCall('tundra_inspect_variables')
         const sess = active()
         if (sess.kernelStatus === 'busy') return text('A cell is running, so the kernel cannot answer now. Try again when it ends.', true)
+        // An empty list from a kernel that is not there would read as "nothing defined"
+        if (sess.kernelStatus !== 'idle') return text(`The kernel is ${sess.kernelStatus === 'disconnected' ? 'not started' : sess.kernelStatus}, so it cannot say what it holds. Run a cell to start it.`, true)
         const all = await this.coordinator.inspectVariables(sess.sessionId)
         const wanted = names ? all.filter((v) => names.includes(v.name)) : all
         const sid = sess.sessionId
@@ -1291,7 +1381,7 @@ export class TundraMcpServer extends EventEmitter {
           names?.length ? this.coordinator.variableDetails?.(sid, names.slice(0, 20)).catch(() => null) : null
         ])
         // Who made each value, as the kernel reported it
-        const kernel = this.discipline(sid)?.kernel
+        const kernel = (await this.settled(sid))?.kernel
         const order = sess.store.getDocument().cells.map((c) => c.id)
         const made = (name: string): Record<string, unknown> => {
           if (!kernel?.watching || !Object.hasOwn(kernel.held, name)) return {}

@@ -33,7 +33,9 @@ export const InsertCellArgsSchema = z.object({
 
 export const UpdateCellArgsSchema = z.object({
   cellId: CellIdSchema,
-  source: z.string()
+  source: z.string(),
+  /** The text the editor changed, so an edit made meanwhile (by an agent) is kept */
+  base: z.string().optional()
 })
 
 export const UpdateCellTypeArgsSchema = z.object({

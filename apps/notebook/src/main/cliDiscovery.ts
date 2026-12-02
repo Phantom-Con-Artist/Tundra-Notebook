@@ -4,6 +4,7 @@ import { homedir } from 'os'
 import { delimiter, join } from 'path'
 import { promisify } from 'util'
 import type { DiscoveredCLI } from '@shared/types'
+import { launchable } from './services/win-launch'
 
 const execFileAsync = promisify(execFile)
 
@@ -93,7 +94,8 @@ export async function connectCli(id: string, proxyPath: string): Promise<void> {
   const path = c && resolveExecutable(c.command)
   if (!c || !path) throw new Error('That agent cannot be connected.')
   try {
-    await execFileAsync(path, c.args, { timeout: 30_000, cwd: homedir() })
+    const l = launchable(path, c.args)
+    await execFileAsync(l.file, l.args, { timeout: 30_000, cwd: homedir(), windowsVerbatimArguments: l.verbatim, windowsHide: true })
   } catch (err) {
     const e = err as { stderr?: string; message: string }
     throw new Error((e.stderr?.trim().split('\n').at(-1) || e.message).slice(0, 300))
@@ -108,7 +110,8 @@ export function cliPath(id: string): string | null {
 
 async function getVersion(binPath: string): Promise<string> {
   try {
-    const { stdout } = await execFileAsync(binPath, ['--version'], { timeout: 2500 })
+    const l = launchable(binPath, ['--version'])
+    const { stdout } = await execFileAsync(l.file, l.args, { timeout: 2500, windowsVerbatimArguments: l.verbatim, windowsHide: true })
     return stdout.trim().split('\n')[0]?.slice(0, 48) || 'installed'
   } catch {
     return 'installed'

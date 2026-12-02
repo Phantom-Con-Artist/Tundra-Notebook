@@ -40,6 +40,13 @@
   padding-top: 5px;
   user-select: none;
 }
+/* State words stay inside the margin: UNDEFINED is the longest */
+.margin-col .word {
+  max-width: 100%;
+  font-size: 0.75rem;
+  letter-spacing: 0.01em;
+  text-align: center;
+}
 .ring-button {
   position: relative;
   display: grid;

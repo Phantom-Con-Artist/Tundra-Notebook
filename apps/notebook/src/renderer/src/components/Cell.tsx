@@ -1,4 +1,5 @@
 import { fromKey, noteKey, noteWord, sayNote } from '@renderer/lib/kernel-notes'
+import { sayUpdated, updatedBy } from '@shared/export-marks'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { insertAfter, interrupt, runCell, runCommand } from '@renderer/lib/actions'
 import { explain, lookOf, outputNote } from '@renderer/lib/cell-state'
@@ -9,7 +10,7 @@ import { agentName } from '@renderer/lib/agents'
 import { baseKey, keepChange, undoChange, useAgentStore } from '@renderer/stores/agent-store'
 import { whyOld } from '@renderer/lib/sequence'
 import { useCellDiscipline, useDisciplineStore } from '@renderer/stores/discipline-store'
-import { useNotebookStore } from '@renderer/stores/notebook-store'
+import { useActiveSessionId, useNotebookStore } from '@renderer/stores/notebook-store'
 import { useUiStore } from '@renderer/stores/ui-store'
 import { CodeEditor } from './CodeEditor'
 import { Diff } from './Diff'
@@ -35,7 +36,9 @@ function CellNumber({ id }: { id: string }) {
 
 /** Light that moves, where an agent is working. The words say who. Any agent, chat or terminal. */
 function AgentHalo({ cellId }: { cellId: string }) {
-  const touch = useAgentStore((s) => s.touching[cellId])
+  const activeSession = useActiveSessionId()
+  // Only a halo of this notebook: copies share cell ids, and a call may still run in another tab
+  const touch = useAgentStore((s) => (s.touching[cellId]?.sessionId === activeSession ? s.touching[cellId] : undefined))
   if (!touch) return null
   return (
     <div className="agent-halo">
@@ -48,6 +51,10 @@ function AgentHalo({ cellId }: { cellId: string }) {
 
 export const Cell = memo(function Cell({ cellId }: { cellId: string }) {
   const oldLink = useDisciplineStore((s) => s.old.get(cellId))
+  // Another cell changed this output; it holds only while that cell is as it ran
+  // Another run changed this output, and that run no longer stands (the same rule exports and agents use)
+  const changedBy = useDisciplineStore((s) => updatedBy(s.snapshot, cellId, s.old))
+  const changedAt = useNotebookStore((s) => (changedBy ? (s.doc?.cells.findIndex((c) => c.id === changedBy) ?? -1) + 1 : 0))
   const old = oldLink && whyOld(oldLink)
   // A string, so a cell re-renders only when its own notes change
   const notesKey = useDisciplineStore((s) => noteKey(s.snapshot?.kernel?.notes[cellId]))
@@ -96,12 +103,15 @@ export const Cell = memo(function Cell({ cellId }: { cellId: string }) {
   const kernelNotes = fromKey(notesKey)
   const kernelWord = noteWord(kernelNotes)
   const kernelSaid = kernelNotes.slice(0, 3).map((n) => sayNote(n, (id) => (order?.findIndex((c) => c.id === id) ?? -1) + 1 || null))
-  const state = isCode && source.trim() ? discipline : undefined
-  const ring = state?.state ?? 'not_run'
+  // An emptied cell that still shows output keeps its state: that output came from code that is gone
+  const state = isCode && (source.trim() || cell.outputs.length > 0) ? discipline : undefined
+  // Fresh code with an old input shows what the notebook does: a result that is out of date
+  const ring = old && state?.state === 'fresh' ? 'stale' : (state?.state ?? 'not_run')
   const look = state && lookOf(state)
   const running = state?.state === 'running'
   const showEditor = cell.cell_type !== 'markdown' || editingText || !source.trim()
-  const oldOutput = state !== undefined && !['fresh', 'error'].includes(state.state)
+  const changedSaid = changedBy !== null && cell.outputs.length > 0 ? sayUpdated(changedBy, changedAt || null) : null
+  const oldOutput = state !== undefined && (!['fresh', 'error'].includes(state.state) || !!old || !!changedSaid)
   const ms = cell.metadata.tundra?.durationMs
   const author = cell.metadata.tundra?.lastEditedBy
   const note = cell.outputs.length > 0 ? outputNote(state) : ''
@@ -165,7 +175,8 @@ export const Cell = memo(function Cell({ cellId }: { cellId: string }) {
                 </svg>
               </button>
               {old && <span className="word" style={{ color: 'var(--stale)' }} title={old}>OLD INPUT</span>}
-              {kernelWord && !old && (
+              {!old && changedSaid && <span className="word" style={{ color: 'var(--stale)' }} title={changedSaid}>UPDATED</span>}
+              {kernelWord && (!old || kernelWord.level === 'error') && (
                 <span className="word" style={{ color: kernelWord.level === 'error' ? 'var(--error)' : 'var(--stale)' }} title={kernelSaid.join('\n')}>{kernelWord.word}</span>
               )}
               {look?.label && (
@@ -194,6 +205,7 @@ export const Cell = memo(function Cell({ cellId }: { cellId: string }) {
             <p className="foot">
               <span>Cell <CellNumber id={cellId} />{foot.length > 0 && `. ${foot.join(', ')}`}</span>
               {old && <span className="say-stale">{old}</span>}
+              {changedSaid && <span className="say-stale">{changedSaid}</span>}
               {kernelSaid.map((t) => <span key={t} className="say-stale">{t}</span>)}
               {isCode && <CellSequence id={cellId} />}
             </p>

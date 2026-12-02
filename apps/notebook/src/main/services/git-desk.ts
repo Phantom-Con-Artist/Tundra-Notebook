@@ -78,21 +78,23 @@ export class GitDesk {
     await this.o.copy.keepMine(path, sess.store.serializeDocument())
   }
 
-  async switchBranch(sess: NotebookSession, name: string): Promise<void> {
+  /** Names of open notebooks that kept their cells because the person changed or ran them meanwhile. */
+  async switchBranch(sess: NotebookSession, name: string): Promise<string[]> {
     const path = this.path(sess)
     await this.o.branches.switch(path, name, await this.settled())
-    await this.follow()
+    return this.follow()
   }
 
   async previewMerge(sess: NotebookSession, name: string, choices: Choices): Promise<MergePreview> {
     const path = this.path(sess)
-    return this.o.branches.preview(path, name, choices, await this.settled())
+    // Only a look: the open notebooks as they are, nothing saved
+    return this.o.branches.preview(path, name, choices, await this.settled(false))
   }
 
-  async merge(sess: NotebookSession, name: string, choices: Choices, head: string, other: string): Promise<void> {
+  async merge(sess: NotebookSession, name: string, choices: Choices, head: string, other: string): Promise<string[]> {
     const path = this.path(sess)
     await this.o.branches.merge(path, name, choices, head, other, await this.settled())
-    await this.follow()
+    return this.follow()
   }
 
   async setAside(sess: NotebookSession, message: string): Promise<void> {
@@ -156,30 +158,37 @@ export class GitDesk {
   }
 
   /** Every open notebook, saved. Cells must not be replaced under a run. */
-  private async settled(): Promise<OpenNotebook[]> {
+  private async settled(save = true): Promise<OpenNotebook[]> {
     const out: OpenNotebook[] = []
     for (const id of this.o.sessions.listSessionIds()) {
       const { store } = this.o.sessions.getSession(id)!
       const { filePath, name } = store.getDocument()
       if (!filePath) continue
       if (this.o.isBusy(id)) throw new Error(`${name} is running. Wait for it or stop it first.`)
-      if (store.getDocument().dirty) await store.saveFile(filePath)
+      if (save && store.getDocument().dirty) await store.saveFile(filePath)
       out.push({ path: filePath, raw: store.serializeDocument() })
     }
     return out
   }
 
   /** After git changed files: notebooks nobody touched meanwhile follow theirs. The Git panel asks about the rest. */
-  private async follow(): Promise<void> {
+  private async follow(): Promise<string[]> {
+    const kept: string[] = []
     for (const id of this.o.sessions.listSessionIds()) {
       const sess = this.o.sessions.getSession(id)
       const path = sess?.store.getDocument().filePath
-      if (!sess || !path || sess.store.getDocument().dirty || this.o.isBusy(id)) continue
+      if (!sess || !path) continue
+      if (sess.store.getDocument().dirty || this.o.isBusy(id)) {
+        kept.push(sess.store.getDocument().name)
+        continue
+      }
       const stamp = sess.store.stamp()
       const rendered = await this.o.copy.render(sess.store.serializeDocument()).catch(() => null)
       if (rendered === null || (await this.o.copy.state(path, rendered)).kind !== 'theirs') continue
       const theirs = await this.o.copy.take(path).catch(() => null)
       if (theirs && sess.store.stamp() === stamp && !this.o.isBusy(id)) await this.adopt(sess, path, theirs.raw, theirs.agree)
+      else if (theirs) kept.push(sess.store.getDocument().name)
     }
+    return kept
   }
 }

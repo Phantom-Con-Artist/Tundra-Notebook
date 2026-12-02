@@ -62,6 +62,7 @@ export const tundraApi = {
 
   // Discipline
   getDiscipline: (): Promise<DisciplineSnapshot | null> => ipcRenderer.invoke('discipline:get'),
+  settledDiscipline: (): Promise<DisciplineSnapshot | null> => ipcRenderer.invoke('discipline:settled'),
   getTabStates: (): Promise<Record<string, CellState>> => ipcRenderer.invoke('discipline:get-tabs'),
   onTabStates: (cb: (states: Record<string, CellState>) => void): (() => void) => {
     const handler = (_e: Electron.IpcRendererEvent, s: Record<string, CellState>) => cb(s)
@@ -210,8 +211,8 @@ export const tundraApi = {
     ipcRenderer.invoke('notebook:update-tundra-metadata', patch),
   insertCell: (index: number, cellType: CellType, source: string): Promise<NotebookCell> =>
     ipcRenderer.invoke('notebook:insert-cell', index, cellType, source),
-  updateCell: (cellId: string, source: string): Promise<{ revision: number }> =>
-    ipcRenderer.invoke('notebook:update-cell', cellId, source),
+  updateCell: (cellId: string, source: string, base?: string): Promise<{ revision: number }> =>
+    ipcRenderer.invoke('notebook:update-cell', cellId, source, base),
   updateCellType: (cellId: string, cellType: CellType): Promise<NotebookCell | null> =>
     ipcRenderer.invoke('notebook:update-cell-type', cellId, cellType),
   deleteCell: (cellId: string): Promise<boolean> =>

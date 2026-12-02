@@ -75,10 +75,12 @@ export function truthParts(states: CellState[]): TruthPart[] {
 
 /** States of the code cells that hold code, in notebook order. */
 export function codeStates(
-  cells: ReadonlyArray<{ id: string; cell_type: string; source: string }>,
+  cells: ReadonlyArray<{ id: string; cell_type: string; source: string; outputs?: ReadonlyArray<unknown> }>,
   snapshot: DisciplineSnapshot | null
 ): Array<{ id: string; state: CellState }> {
   return cells
-    .filter((c) => c.cell_type === 'code' && c.source.trim())
+    // An emptied cell that still shows output counts: that output came from code that is gone
+    // and so does one that left names in the kernel
+    .filter((c) => c.cell_type === 'code' && (c.source.trim() || (c.outputs?.length ?? 0) > 0 || (snapshot?.kernel?.notes[c.id]?.length ?? 0) > 0))
     .map((c) => ({ id: c.id, state: snapshot?.states[c.id]?.state ?? 'not_run' }))
 }

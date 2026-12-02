@@ -1,11 +1,14 @@
 appId: io.github.phantomconartist.tundra
 productName: Tundra
 executableName: tundra-notebook
-electronDist: ../../node_modules/electron/dist
+# Portable zips: unzip anywhere and run. Each carries uv (scripts/fetch-uv.sh), which makes Python on first start
+artifactName: ${productName}-${version}-${os}-${arch}-portable.${ext}
 directories:
   output: dist
 files:
   - out/**
+  # uv goes in as a resource of its own system only, never inside the app
+  - '!vendor/**'
   - from: ../../packages/brand/logo
     to: logo
     filter: [icon.png]
@@ -21,7 +24,35 @@ asarUnpack:
   - node_modules/node-pty/**
 npmRebuild: false
 linux:
-  target: dir
+  target:
+    - target: zip
+      arch: [x64]
   category: Development
   icon: ../../packages/brand/logo/icon.png
+  extraResources:
+    - from: vendor/uv/linux
+      to: bin
+  files:
+    - '!vendor/**'
+    # Only this system's terminal binaries
+    - '!**/node_modules/node-pty/prebuilds/**'
+    - '!**/node_modules/node-pty/deps/**'
+    - '!**/node_modules/node-pty/src/**'
+win:
+  target:
+    - target: zip
+      arch: [x64]
+  icon: ../../packages/brand/logo/icon.png
+  extraResources:
+    - from: vendor/uv/win
+      to: bin
+  files:
+    - '!vendor/**'
+    # The Linux build of node-pty is no use here; its Windows prebuilds are
+    - '!**/node_modules/node-pty/build/**'
+    - '!**/node_modules/node-pty/prebuilds/darwin-*/**'
+    - '!**/node_modules/node-pty/prebuilds/win32-arm64/**'
+    - '!**/node_modules/node-pty/prebuilds/**/*.pdb'
+    - '!**/node_modules/node-pty/deps/**'
+    - '!**/node_modules/node-pty/src/**'
 publish: null

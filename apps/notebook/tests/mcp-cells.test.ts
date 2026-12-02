@@ -107,6 +107,8 @@ describe('the connection itself', () => {
   it('says it is alive during a long answer, and refuses a huge message', async () => {
     const slow = new TundraMcpServer(sessions, { inspectVariables: () => new Promise((r) => setTimeout(() => r([]), 300)) } as never, {} as never)
     slow.heartbeatMs = 40
+    // A kernel that is there, so the slow answer is the kernel's
+    sessions.getActiveSession().kernelStatus = 'idle'
     await slow.start()
     const url = slow.urlFor('edit')!
     const post = (body: string, sid?: string) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(sid ? { 'mcp-session-id': sid } : {}) }, body })

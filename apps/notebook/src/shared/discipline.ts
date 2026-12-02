@@ -22,6 +22,12 @@ export interface CellDisciplineState {
   queuePosition?: number
   /** For not_run cells with saved output: does the code still match it? */
   savedCodeMatches?: boolean
+  /** Another cell changed this output after it ran, through a display handle ('' when no cell can be named). */
+  outputFrom?: string
+  /** The run that changed it is no longer that cell's latest, or that cell is gone. */
+  outputSuperseded?: boolean
+  /** The code changed since the run this state is about (said for failed cells, whose state stays 'error'). */
+  edited?: boolean
 }
 
 /** The state of a whole notebook: whatever needs the person most. */
@@ -44,6 +50,8 @@ export interface CellLink {
   names: string[]
   /** The cell reads the name as it runs, not later inside a function or a branch. */
   certain: boolean
+  /** Not certain, but read as the cell runs, on a branch or in a loop: not only inside a function. */
+  branch?: boolean
   /** It reaches this cell through a function that cell defines. */
   via?: string
   status: 'ran' | 'planned' | 'old' | 'other'
@@ -133,7 +141,7 @@ export interface KernelNote {
   name: string
   /** The cell the kernel's value came from, when there is one. */
   from?: string
-  why: 'deleted' | 'edited' | 'other' | 'self' | 'older' | 'held' | 'nowhere'
+  why: 'deleted' | 'edited' | 'other' | 'self' | 'older' | 'held' | 'nowhere' | 'later' | 'rerun' | 'gone' | 'failed' | 'compounded'
   /** `info`: true, but about a cell that ran as it should; said when asked, not shown in the margin. */
   level: 'info' | 'warning' | 'error'
 }

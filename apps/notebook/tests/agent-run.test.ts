@@ -102,7 +102,14 @@ describe('one answer for a run', () => {
     const sess = sessions.getActiveSession()
     sess.store.replaceCells(['a', 'b', 'c'].map((id) => ({ id, cell_type: 'code' as const, source: `x = 1\n${id}()`, metadata: {}, execution_count: 1, outputs: id === 'a' ? outputs : [] })))
     let calls = 0
-    const coordinator = Object.assign(new EventEmitter(), { enqueueCell: async (): Promise<unknown> => { calls++; return end() } })
+    // As the real one: a run starts, then ends
+    const coordinator: EventEmitter & { enqueueCell: (sid: string, cid: string) => Promise<unknown> } = Object.assign(new EventEmitter(), {
+      enqueueCell: async (sid: string, cid: string): Promise<unknown> => {
+        calls++
+        coordinator.emit('run_started', { sessionId: sid, cellId: cid, runId: `r${calls}`, code: sess.store.getCell(cid)?.source ?? '' })
+        return end()
+      }
+    })
     const view = (): DisciplineSnapshot => ({ sessionId: '', notebookId: '', states: { a: { cellId: 'a', state: 'fresh', sourceKey: '', marks: [] } }, checksAvailable: true, historyAvailable: true, ...snapshot })
     const runs = new AgentRuns({ coordinator: coordinator as never, discipline: view, settled: async () => view(), waitingFor: prompt, media: {} })
     const go = async (wait = 2000) => {
@@ -167,6 +174,73 @@ describe('one answer for a run', () => {
     const r = (await t.go()).report
     expect(r.nowOutOfDate).toEqual(['cell 2'])
     expect(r.warnings!.join(' ')).toMatch(/used q from cell 3, which has not run[\s\S]*used z, which no cell above defines/)
+    t.close()
+  })
+  it('names everything out of date down the chain, not only the next cell', async () => {
+    const st = (state: 'fresh') => ({ cellId: '', state, sourceKey: '', marks: [] })
+    // x = 10 / y = x + 1 / z = y + 1: the first ran again
+    const t = setup([print('1')], now, {
+      states: { a: st('fresh'), b: st('fresh'), c: st('fresh') },
+      sequence: { order: ['a', 'b', 'c'], links: [{ from: 'a', to: 'b', names: ['x'], certain: true, status: 'old' }, { from: 'b', to: 'c', names: ['y'], certain: true, status: 'ran' }], missing: {}, opaque: [] }
+    })
+    expect((await t.go()).report.nowOutOfDate).toEqual(['cell 2', 'cell 3'])
+    t.close()
+  })
+  it('waits on a run the person started, and never queues the cell again', async () => {
+    const t = setup([print('mine')], now)
+    let calls = 0
+    Object.assign(t.coordinator, { getActiveCellId: () => 'a', getQueuedCellIds: () => [], enqueueCell: async () => { calls++ } })
+    const waiting = t.runs.report(t.sess, 'a', 2000, undefined, true)
+    setTimeout(() => t.coordinator.emit('run_finished', { sessionId: t.sess.sessionId, cellId: 'a', runId: 'p1', status: 'ok', outputs: [print('mine')] }), 50)
+    expect((await waiting).report).toMatchObject({ status: 'ok', output: 'mine' })
+    await t.runs.start(t.sess, 'a', 'mcp:t')
+    expect(calls).toBe(0)
+    t.close()
+  })
+  it("keeps its own run's result when the person runs the cell again at once", async () => {
+    const t = setup([fail], now)
+    Object.assign(t.coordinator, {
+      enqueueCell: async (sid: string, cid: string) => {
+        t.coordinator.emit('run_started', { sessionId: sid, cellId: cid, runId: 'agent', code: 'x = 1\na()' })
+        t.coordinator.emit('run_finished', { sessionId: sid, cellId: cid, runId: 'agent', status: 'error', outputs: [fail] })
+        // The person's run starts before this one's end is taken in, and clears the output
+        t.coordinator.emit('run_started', { sessionId: sid, cellId: cid, runId: 'person', code: 'x = 1\na()' })
+        t.sess.store.clearCellOutputs(cid)
+        return [fail]
+      }
+    })
+    expect((await t.go()).report).toMatchObject({ status: 'error', error: { name: 'ValueError' } })
+    t.close()
+  })
+  it('a queued cell shows no output of an older run', async () => {
+    let end: (() => void) | undefined
+    const t = setup([print('old run')], () => new Promise<void>((r) => (end = r)))
+    Object.assign(t.coordinator, { getActiveCellId: () => 'b', getQueuedCellIds: () => ['a'] })
+    const r = (await t.go(30)).report
+    expect(r).toMatchObject({ status: 'queued', output: '(not started yet)' })
+    expect(r.runCount).toBeUndefined()
+    end?.()
+    t.close()
+  })
+  it('tundra_wait on a cell asking the person waits for the answer', async () => {
+    let asked: string | null = 'Name: '
+    let end!: () => void
+    const t = setup([print('hi')], () => new Promise<void>((r) => (end = r)), {}, () => asked)
+    expect((await t.go(30)).report.status).toBe('needs_input')
+    setTimeout(() => { asked = null; end() }, 80)
+    const started = Date.now()
+    expect((await t.runs.report(t.sess, 'a', 2000, undefined, true)).report.status).toBe('ok')
+    expect(Date.now() - started).toBeGreaterThan(50)
+    t.close()
+  })
+  it('a batch that joins a run already going stops when that run fails', async () => {
+    const t = setup([fail], now)
+    const skipped: string[] = []
+    Object.assign(t.coordinator, { getActiveCellId: () => 'a', getQueuedCellIds: () => [], enqueueCell: async () => [], skipRest: (_sid: string, batch: string) => skipped.push(batch) })
+    await t.runs.start(t.sess, ['a', 'b'], 'mcp:t', 'batch-2')
+    t.coordinator.emit('run_finished', { sessionId: t.sess.sessionId, cellId: 'a', runId: 'p', status: 'error', outputs: [fail] })
+    await new Promise((r) => setTimeout(r, 10))
+    expect(skipped).toEqual(['batch-2'])
     t.close()
   })
   it('a cell emptied while it runs still tells how that went', async () => {

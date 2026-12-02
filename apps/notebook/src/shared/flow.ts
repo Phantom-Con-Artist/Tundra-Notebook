@@ -384,7 +384,7 @@ const fix = (n: number): number => Math.round(n * 10) / 10
 // ------------------------------------------------------------------ In words, for agents
 
 export const ROLE_NAMES: Record<CellRole, string> = { load: 'Loads', save: 'Saves', define: 'Defines', model: 'Model', show: 'Shows', work: 'Works', check: 'Checks', setup: 'Sets up' }
-type States = Record<string, { state: CellState | 'old input' } | undefined>
+type States = Record<string, { state: CellState | 'old input' | (string & {}) } | undefined>
 
 const titleOf = (flow: Flow, i: number): string => flow.bands[i].title || (flow.bands.length === 1 ? 'Notebook' : 'Start')
 const stateWord = (states: States, id: string): string => (states[id]?.state ?? 'not_run').replace('_', ' ')

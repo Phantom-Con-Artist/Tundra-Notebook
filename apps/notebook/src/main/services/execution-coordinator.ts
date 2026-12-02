@@ -208,9 +208,15 @@ export class ExecutionCoordinator extends EventEmitter {
         sess.store.appendCellOutput(event.cellId, event.output, event.displayId)
         break
 
-      case 'execution_update_display_data':
-        sess.store.updateDisplayData(event.displayId, event.data, event.metadata)
+      case 'execution_update_display_data': {
+        const changed = sess.store.updateDisplayData(event.displayId, event.data, event.metadata)
+        // Another cell's output, changed through its display handle: that output is now partly this cell's
+        // A run no cell can be named for (a thread of a superseded run) changed it too
+        for (const target of changed) {
+          if (target !== event.cellId) this.emit('output_changed', { sessionId: event.sessionId, cellId: target, by: event.cellId ?? '' })
+        }
         break
+      }
 
       case 'execution_clear_output':
         sess.store.clearCellOutputs(event.cellId, event.wait)
@@ -415,6 +421,20 @@ export class ExecutionCoordinator extends EventEmitter {
     )
   }
 
+  /** Skip the rest of a batch from outside: a cell it joined, started by another, failed. */
+  skipRest(sessionId: string, batchId: string): void {
+    this.skipBatch(sessionId, batchId)
+  }
+
+  /** Nothing waiting runs: an agent stopping the work stops all of it. */
+  dropQueue(sessionId: string, why = 'Stopped before it ran: the run was interrupted'): number {
+    const queue = this.queuesBySession.get(sessionId) ?? []
+    this.queuesBySession.set(sessionId, [])
+    for (const item of queue) item.reject(new Error(why))
+    if (queue.length) this.emit('queue_changed', sessionId)
+    return queue.length
+  }
+
   private skipBatch(sessionId: string, batchId: string | undefined): void {
     const queue = this.queuesBySession.get(sessionId)
     if (!batchId || !queue) return
@@ -509,6 +529,10 @@ export class ExecutionCoordinator extends EventEmitter {
         return
       }
       if (cell.cell_type !== 'code' || !cell.source.trim()) {
+        // Running an emptied cell clears what its old code showed, as Jupyter does, and a thread
+        // its earlier run left behind no longer prints into it
+        if (cell.cell_type === 'code' && cell.outputs.length) sess.store.clearCellOutputs(next.cellId)
+        void this.bridge.request('forget_cell', { cellId: next.cellId }, sessionId).catch(() => {})
         this.activeBySession.delete(sessionId)
         next.resolve(NOTHING_RAN)
         this.emit('queue_changed', sessionId)

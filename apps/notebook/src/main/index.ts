@@ -67,6 +67,9 @@ import { DisciplineService } from './services/discipline-service'
 import { drawSvg, shrinkImage, toMarkdown, toPdf } from './services/document-export'
 import { EventDispatcher } from './services/event-dispatcher'
 import { buildScript, freePath, packageMap, renameInCells, writeScript } from './services/export-service'
+import { doubtNotes, doubts, freshWord, savedNote } from '@shared/export-marks'
+import { oldInputs } from '@shared/sequence'
+import { rebaseEdit } from '@shared/rebase-edit'
 import { GitDesk } from './services/git-desk'
 import { GitBranches } from './services/git-branches'
 import { GitRemote } from './services/git-remote'
@@ -287,8 +290,15 @@ function registerIpc(): void {
     Object.fromEntries(
       sessions.listSessionIds().map((id) => {
         const snapshot = discipline.getSnapshot(id)
-        const code = sessions.getSession(id)!.store.getDocument().cells.filter((c) => c.cell_type === 'code' && c.source.trim())
-        return [id, worstState(code.map((c) => snapshot?.states[c.id]?.state ?? 'not_run'))]
+        const cells = sessions.getSession(id)!.store.getDocument().cells
+        // Old input, or a word from the kernel, makes a fresh cell need the person, as on the page
+        const seq = snapshot?.sequence
+        const old = seq ? oldInputs(seq, seq.order ?? [], snapshot.states) : new Map()
+        const code = cells.filter((c) => c.cell_type === 'code' && (c.source.trim() || c.outputs.length || snapshot?.kernel?.notes[c.id]?.length))
+        return [id, worstState(code.map((c) => {
+          const state = snapshot?.states[c.id]?.state ?? 'not_run'
+          return state === 'fresh' && freshWord(snapshot, c.id, old, c.outputs.length > 0) ? 'stale' : state
+        }))]
       })
     )
   let sentTabs = ''
@@ -325,9 +335,13 @@ function registerIpc(): void {
   ptyManager.on('data', (data) => sendToRenderer('pty:data', data))
   ptyManager.on('exit', (code) => sendToRenderer('pty:exit', code))
 
+  // A stopped, killed or switched kernel, or a closed notebook, has no prompt waiting
+  sessions.on('kernel_life_changed', (id: string) => inputs.delete(id))
+  sessions.on('session_closed', (id: string) => inputs.delete(id))
   dispatcher.on('event', (event: TundraEvent) => {
     if (event.type === 'kernel_input_request') inputs.set(event.sessionId, event.request)
-    else if (event.type === 'execution_completed' || event.type === 'kernel_died' || event.type === 'kernel_restarted') inputs.delete(event.sessionId)
+    // A run starting means no earlier prompt is waiting any more
+    else if (event.type === 'execution_completed' || event.type === 'execution_started' || event.type === 'kernel_died' || event.type === 'kernel_restarted') inputs.delete(event.sessionId)
     sendToRenderer('tundra:event', event)
     if (event.sessionId !== sessions.getActiveSessionId()) return
 
@@ -386,6 +400,8 @@ function registerIpc(): void {
 
   // Discipline
   ipcMain.handle('discipline:get', () => discipline.getSnapshot(sessions.getActiveSessionId()))
+  // Everything so far in it: what an export writes, and the notes after it, come from this
+  ipcMain.handle('discipline:settled', () => discipline.settled(sessions.getActiveSessionId()))
   ipcMain.handle('ledger:clear', () => {
     ledger.clear()
     history.clear()
@@ -492,7 +508,8 @@ function registerIpc(): void {
       if (!path) return null
       const built = await buildScript({
         doc,
-        snapshot: discipline.getSnapshot(sess.sessionId),
+        // Settled: an edit made just before exporting is in it
+        snapshot: await discipline.settled(sess.sessionId),
         pythonPath: sess.pythonPath ?? coordinator.getDefaultPythonPath(),
         scriptPath: analyzer.scriptPath()
       })
@@ -505,19 +522,22 @@ function registerIpc(): void {
       if (!path) return null
       if (kind === 'html') await writeScript(path, page, 'html')
       else await fs.writeFile(path, await toPdf(page))
-      return done(path)
+      // The page carries its marks; say them here too, from the same snapshot rules
+      const settledNow = await discipline.settled(sess.sessionId)
+      return done(path, [...doubtNotes(doubts(doc.cells, settledNow)), savedNote(doc.cells, settledNow)].filter((n): n is string => !!n))
     }
     if (kind === 'md') {
       const path = await target('md', 'Markdown', true)
       if (!path) return null
       const folder = `${basename(path).replace(/\.md$/i, '')}_files`
-      const { markdown, images } = toMarkdown(doc, folder)
+      const snapshot = await discipline.settled(sess.sessionId)
+      const { markdown, images } = toMarkdown(doc, folder, snapshot)
       if (images.length) {
         await fs.mkdir(join(dirname(path), folder), { recursive: true })
         for (const i of images) await fs.writeFile(join(dirname(path), folder, i.name), i.data)
       }
       await writeScript(path, markdown, 'md')
-      return done(path)
+      return done(path, [...doubtNotes(doubts(doc.cells, snapshot)), savedNote(doc.cells, snapshot)].filter((n): n is string => !!n))
     }
     const path = await target('ipynb', 'Jupyter Notebook', false)
     if (!path) return null
@@ -531,7 +551,8 @@ function registerIpc(): void {
 
   // Agent chat
   mcpServer.on('activity', (a) => {
-    if (a.sessionId === sessions.getActiveSessionId()) sendToRenderer('agent:activity', a)
+    // An end always goes, or a halo started before a tab switch would stay for good
+    if (a.phase === 'end' || a.sessionId === sessions.getActiveSessionId()) sendToRenderer('agent:activity', a)
   })
   mcpServer.on('change', (c) => sendToRenderer('agent:change', c))
   agentChat.on('event', (event) => {
@@ -717,10 +738,13 @@ function registerIpc(): void {
     )
     return active().store.insertCell(args.index, args.cellType, args.source, 'user')
   })
-  ipcMain.handle('notebook:update-cell', (_e, cellId: unknown, source: unknown) => {
-    const args = parseOrThrow(UpdateCellArgsSchema, { cellId, source }, 'notebook:update-cell')
+  ipcMain.handle('notebook:update-cell', (_e, cellId: unknown, source: unknown, base: unknown) => {
+    const args = parseOrThrow(UpdateCellArgsSchema, { cellId, source, base: base ?? undefined }, 'notebook:update-cell')
     const { store } = active()
-    store.updateCellSource(args.cellId, args.source, 'user')
+    const now = store.getCell(args.cellId)?.source
+    // Typed into an older copy (an agent changed the cell meanwhile): keep both, or keep the newer text
+    const text = args.base === undefined || now === undefined || now === args.base ? args.source : rebaseEdit(args.base, args.source, now)
+    if (text !== null && text !== now) store.updateCellSource(args.cellId, text, 'user')
     return { revision: store.getDocument().revision ?? 0 }
   })
   ipcMain.handle('notebook:update-cell-type', (_e, cellId: unknown, cellType: unknown) => {

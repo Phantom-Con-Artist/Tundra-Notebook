@@ -5,7 +5,7 @@ import words from '@fontsource-variable/ysabeau-office/files/ysabeau-office-lati
 import mono from '@fontsource/commit-mono/files/commit-mono-latin-400-normal.woff2?url'
 import type { DisciplineSnapshot } from '@shared/discipline'
 import type { CellOutput, NotebookDocument } from '@shared/types'
-import { lookOf } from './cell-state'
+import { doubts } from '@shared/export-marks'
 import { asText, pickMime, safeSvgUrl, sanitizeHtml } from './mime'
 import { paintPython } from './paint'
 import { renderMarkdownWith } from './markdown'
@@ -70,13 +70,14 @@ export async function notebookHtml(doc: NotebookDocument, snapshot: DisciplineSn
   const [a, b] = await Promise.all([font(words), font(mono)])
   const name = doc.name.replace(/\.ipynb$/, '')
   const title = doc.cells.map((c) => (c.cell_type === 'markdown' ? /^#\s+(.+)$/m.exec(c.source)?.[1] : undefined)).find(Boolean)?.replace(/[*_`]/g, '') ?? name
+  const found = doubts(doc.cells, snapshot)
   const cells = doc.cells
     .filter((c) => c.source.trim() || c.outputs.length)
     .map((c) => {
       if (c.cell_type === 'markdown') return `<section class="prose">${renderMarkdownWith(c.source, math)}</section>`
-      const state = c.cell_type === 'code' ? snapshot?.states[c.id] : undefined
-      // Only what a reader must know: this output does not belong to this code
-      const word = state && (state.state === 'stale' || state.state === 'error') ? `<p class="word">${lookOf(state).label}${state.state === 'stale' ? ': the code changed after this output' : ''}</p>` : ''
+      // Only what a reader must know: this output may not belong to this code
+      const d = found.get(c.id)
+      const word = d ? `<p class="word">${esc(d.word)}. ${esc(d.say)}</p>` : ''
       const code = paintPython(c.source).map((p) => (p.cls ? `<span class="${p.cls}">${esc(p.text)}</span>` : esc(p.text))).join('')
       const outs = c.outputs.map(output).join('')
       return `<section class="cell"><pre class="code">${c.cell_type === 'code' ? code : esc(c.source)}</pre>${word}${outs ? `<div class="outs">${outs}</div>` : ''}</section>`

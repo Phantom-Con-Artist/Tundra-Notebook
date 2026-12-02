@@ -95,7 +95,7 @@ describe('output across branches', () => {
 })
 
 describe('the desk', () => {
-  it('moves nothing under a run, and saves first', async () => {
+  it('moves nothing under a run; a preview saves nothing', async () => {
     await t.desk.createBranch(t.sess, 'x')
     t.busy.on = true
     await expect(t.desk.switchBranch(t.sess, 'main')).rejects.toThrow('running')
@@ -103,7 +103,8 @@ describe('the desk', () => {
     t.busy.on = false
     t.sess.store.updateCellSource('a', 'typed', 'user')
     await expect(t.desk.previewMerge(t.sess, 'main', {})).rejects.toThrow('not committed')
-    expect(t.sess.store.getDocument().dirty).toBe(false)
+    // Only a look: the typing stays unsaved, in this notebook and any other
+    expect(t.sess.store.getDocument().dirty).toBe(true)
   })
 })
 

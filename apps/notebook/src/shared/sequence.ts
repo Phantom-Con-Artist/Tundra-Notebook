@@ -35,13 +35,15 @@ export const downstream = (s: Sequence, id: string): Set<string> => closure(s.li
 export function oldInputs(s: Sequence, order: string[], states: States): Map<string, CellLink> {
   const out = new Map<string, CellLink>()
   const into = new Map<string, CellLink[]>()
-  for (const l of s.links) if (l.certain) (into.get(l.to) ?? into.set(l.to, []).get(l.to)!).push(l)
+  // A read on a branch or in a loop counts like a certain one: the cell most likely read it
+  for (const l of s.links) if (l.certain || l.branch) (into.get(l.to) ?? into.set(l.to, []).get(l.to)!).push(l)
   for (const id of order) {
     if (states[id]?.state !== 'fresh') continue
     const bad = into.get(id)?.find((l) => {
       if (l.status === 'old' || l.status === 'other') return true
       const from = states[l.from]?.state
-      return from === 'stale' || from === 'error' || out.has(l.from)
+      // The nearest maker above has not run, so what this cell read came from elsewhere
+      return from === 'stale' || from === 'error' || (from === 'not_run' && l.status === 'planned') || out.has(l.from)
     })
     if (bad) out.set(id, bad)
   }
@@ -54,9 +56,12 @@ export function planFor(s: Sequence, order: string[], states: States, id: string
   const old = oldInputs(s, order, states)
   const rerun = new Set<string>()
   const into = new Map<string, string[]>()
-  for (const l of s.links) if (l.certain) (into.get(l.to) ?? into.set(l.to, []).get(l.to)!).push(l.from)
+  for (const l of s.links) if (l.certain || l.branch) (into.get(l.to) ?? into.set(l.to, []).get(l.to)!).push(l.from)
+  // The kernel's value came from another cell: the right maker has to run again, for every such input
+  const remake = new Set(s.links.filter((l) => (l.certain || l.branch) && l.status === 'other' && (needed.has(l.to) || l.to === id)).map((l) => l.from))
   for (const c of order) {
     if (!needed.has(c) && c !== id) continue
+    if (remake.has(c)) rerun.add(c)
     const state = states[c]?.state
     const own = state !== 'fresh' && state !== 'running' && state !== 'queued'
     if (c === id || own || old.has(c) || into.get(c)?.some((from) => rerun.has(from))) rerun.add(c)

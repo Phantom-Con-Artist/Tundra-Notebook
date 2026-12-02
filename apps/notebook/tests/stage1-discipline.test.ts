@@ -291,3 +291,167 @@ describe('what the kernel holds', () => {
     await vi.waitFor(() => expect(t.service.getSnapshot(t.sid)!.kernel).toMatchObject({ watching: null, held: {} }))
   })
 })
+
+describe('what the kernel holds, review 9', () => {
+  const kernel = (t: ReturnType<typeof setup>) => t.service.getSnapshot(t.sid)!.kernel!
+  const report = (t: ReturnType<typeof setup>, e: Exec, written: string[], deleted: string[] = []) =>
+    t.send('kernel_state', { cellId: e.cellId, executionId: e.executionId, written, deleted })
+
+  it('a cell emptied after it ran: its output is stale, and what it made is a ghost', async () => {
+    const t = setup()
+    t.send('kernel_watch', { watching: true })
+    const e = await t.start()
+    report(t, e, ['x'])
+    t.complete(e)
+    await t.expectState('fresh')
+    t.sess.store.appendCellOutput(t.cell.id, { output_type: 'stream', name: 'stdout', text: '1\n' })
+    t.edit('')
+    await vi.waitFor(() => {
+      expect(t.state()?.state).toBe('stale')
+      expect(kernel(t).ghosts).toEqual([{ name: 'x', from: t.cell.id, why: 'edited' }])
+    }, 3000)
+    // Running it now clears that output, and then nothing is shown that is not true
+    await t.coordinator.enqueueCell(t.sid, t.cell.id)
+    expect(t.sess.store.getCell(t.cell.id)!.outputs).toEqual([])
+    await t.expectState('not_run')
+  })
+
+  it('an empty cell above does not hide a name nothing makes', async () => {
+    const t = setup()
+    t.send('kernel_watch', { watching: true })
+    t.edit('')
+    const below = t.sess.store.insertCell(1, 'code', 'print(nope)')
+    await vi.waitFor(() => expect(kernel(t).notes[below.id]).toEqual([{ kind: 'undefined', name: 'nope', why: 'nowhere', level: 'error' }]), 3000)
+  })
+
+  it('x = x + 1 run again started from its own result', async () => {
+    const t = setup()
+    t.send('kernel_watch', { watching: true })
+    const e1 = await t.start()
+    report(t, e1, ['x'])
+    t.complete(e1)
+    const inc = t.sess.store.insertCell(1, 'code', 'x = x + 1')
+    for (let i = 0; i < 2; i++) {
+      const e = await t.start(inc.id)
+      report(t, e, ['x'])
+      t.complete(e)
+      await t.expectState('fresh', inc.id)
+    }
+    await vi.waitFor(() => expect(kernel(t).notes[inc.id]).toEqual([{ kind: 'old_value', name: 'x', from: inc.id, why: 'rerun', level: 'warning' }]), 3000)
+  })
+
+  it('x = 1 again binds x, though the kernel sees the same object', async () => {
+    const t = setup()
+    t.send('kernel_watch', { watching: true })
+    const e1 = await t.start()
+    report(t, e1, ['x'])
+    t.complete(e1)
+    const again = t.sess.store.insertCell(1, 'code', 'x = 1')
+    const e2 = await t.start(again.id)
+    report(t, e2, [])
+    t.complete(e2)
+    await vi.waitFor(() => expect(kernel(t).held.x?.cell).toBe(again.id), 3000)
+    t.sess.store.deleteCell(t.cell.id)
+    await vi.waitFor(() => expect(kernel(t).ghosts).toEqual([]), 3000)
+  })
+
+  it('a cell turned into text no longer makes what it made', async () => {
+    const t = setup()
+    t.send('kernel_watch', { watching: true })
+    const e1 = await t.start()
+    report(t, e1, ['x'])
+    t.complete(e1)
+    await t.expectState('fresh')
+    t.sess.store.updateCellType(t.cell.id, 'markdown')
+    await vi.waitFor(() => expect(kernel(t).ghosts).toEqual([{ name: 'x', from: t.cell.id, why: 'deleted' }]), 3000)
+  })
+})
+
+describe('an output another cell changed, review 9', () => {
+  it('cell 2 updates the display cell 1 made: fine while cell 2 is current, doubted once it is not', async () => {
+    const t = setup()
+    const shower = await t.start()
+    t.send('execution_display_data', { cellId: t.cell.id, executionId: shower.executionId, output: { output_type: 'display_data', data: { 'text/plain': 'v1' }, metadata: {} }, displayId: 'd1' })
+    t.complete(shower)
+    const updater = t.sess.store.insertCell(1, 'code', 'h.update("v2")')
+    const e = await t.start(updater.id)
+    t.send('execution_update_display_data', { cellId: updater.id, executionId: e.executionId, displayId: 'd1', data: { 'text/plain': 'v2' }, metadata: {} })
+    t.complete(e)
+    await vi.waitFor(() => expect(t.state()?.outputFrom).toBe(updater.id), 3000)
+    const { doubts } = await import('../src/shared/export-marks')
+    const doubt = () => doubts(t.sess.store.getDocument().cells, t.service.getSnapshot(t.sid)).get(t.cell.id)
+    expect(doubt()).toBeUndefined()
+    t.sess.store.updateCellSource(updater.id, 'h.update("v3")')
+    await vi.waitFor(() => expect(doubt()?.word).toBe('UPDATED'), 3000)
+    // Its own run again makes the output its own
+    await t.run()
+    await vi.waitFor(() => expect(t.state()?.outputFrom).toBeUndefined(), 3000)
+  })
+})
+
+describe('review 10', () => {
+  const kernel = (t: ReturnType<typeof setup>) => t.service.getSnapshot(t.sid)!.kernel!
+  const report = (t: ReturnType<typeof setup>, e: Exec, written: string[], deleted: string[] = []) =>
+    t.send('kernel_state', { cellId: e.cellId, executionId: e.executionId, written, deleted })
+
+  it('UPDATED stays when the updating cell is changed and run again without updating', async () => {
+    const t = setup()
+    const shower = await t.start()
+    t.send('execution_display_data', { cellId: t.cell.id, executionId: shower.executionId, output: { output_type: 'display_data', data: { 'text/plain': 'v1' }, metadata: {} }, displayId: 'd1' })
+    t.complete(shower)
+    const updater = t.sess.store.insertCell(1, 'code', 'h.update("v2")')
+    const e = await t.start(updater.id)
+    t.send('execution_update_display_data', { cellId: updater.id, executionId: e.executionId, displayId: 'd1', data: { 'text/plain': 'v2' }, metadata: {} })
+    t.complete(e)
+    await vi.waitFor(() => expect(t.state()?.outputFrom).toBe(updater.id), 3000)
+    t.sess.store.updateCellSource(updater.id, 'print("done")')
+    await t.run(updater.id)
+    await t.expectState('fresh', updater.id)
+    await vi.waitFor(() => expect(t.state()?.outputSuperseded).toBe(true), 3000)
+  })
+
+  it('df = df.dropna() run twice says nothing', async () => {
+    const t = setup()
+    t.send('kernel_watch', { watching: true })
+    t.edit('df = load()')
+    const e1 = await t.start()
+    report(t, e1, ['df'])
+    t.complete(e1)
+    const clean = t.sess.store.insertCell(1, 'code', 'df = df.dropna()')
+    for (let i = 0; i < 2; i++) {
+      const e = await t.start(clean.id)
+      report(t, e, ['df'])
+      t.complete(e)
+      await t.expectState('fresh', clean.id)
+    }
+    await new Promise((r) => setTimeout(r, 300))
+    expect(kernel(t).notes[clean.id]).toBeUndefined()
+  })
+
+  it('a cell emptied while it runs is still running', async () => {
+    const t = setup()
+    await t.start()
+    t.edit('')
+    await vi.waitFor(() => expect(t.state()?.state).toBe('running'), 3000)
+  })
+
+  it('Run All twice: x = 1 keeps the same object, and the next cell does not start from its own result', async () => {
+    const t = setup()
+    t.send('kernel_watch', { watching: true })
+    const inc = t.sess.store.insertCell(1, 'code', 'x = max(x, 0) + 0 * x')
+    const runAll = async (first: boolean) => {
+      const a = await t.start()
+      report(t, a, first ? ['x'] : [])
+      t.complete(a)
+      const b = await t.start(inc.id)
+      report(t, b, first ? ['x'] : [])
+      t.complete(b)
+      await t.expectState('fresh', inc.id)
+    }
+    await runAll(true)
+    await new Promise((r) => setTimeout(r, 300))
+    await runAll(false)
+    await new Promise((r) => setTimeout(r, 300))
+    expect(kernel(t).notes[inc.id]).toBeUndefined()
+  })
+})

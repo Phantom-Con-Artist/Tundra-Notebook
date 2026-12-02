@@ -271,7 +271,9 @@ export async function exportAs(format: ExportFormat): Promise<void> {
   const doc = nb().doc
   if (!doc) return
   if (format === 'pdf') nb().inform('Writing the PDF.')
-  const html = format === 'html' || format === 'pdf' ? await guard(notebookHtml(doc, useDisciplineStore.getState().snapshot)) : undefined
+  // The settled snapshot, as main uses for the notes: the file and the notes say the same
+  const snapshot = format === 'html' || format === 'pdf' ? ((await guard(api().settledDiscipline())) ?? useDisciplineStore.getState().snapshot) : null
+  const html = format === 'html' || format === 'pdf' ? await guard(notebookHtml(nb().doc ?? doc, snapshot)) : undefined
   if ((format === 'html' || format === 'pdf') && html === undefined) return
   const done = await guard(api().exportNotebook(format, html))
   if (!done) return

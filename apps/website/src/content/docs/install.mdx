@@ -1,15 +1,33 @@
 ---
 title: Install
-description: "How to install Tundra on Linux: what you need, the four commands, what happens on the first start, how to update and how to remove it."
+description: "How to get Tundra: the portable zips for Linux and Windows, or from source; what happens on the first start, how to update and how to remove it."
 group: Start
 order: 2
 ---
 
-Tundra has no installer yet. You get the source, install its parts with npm, and start it. This takes a few minutes.
+Tundra comes as a portable zip for Linux and Windows, or you build it from source.
 
-<div class="note">Tundra is developed and tested on **Linux**. It is built with Electron, so Windows and macOS may work, but they are not tested.</div>
+<div class="note">Tundra is developed and tested on **Linux**. The Windows build has not been run on real Windows yet. There is no macOS build yet.</div>
 
-## What you need
+## Download the portable zip
+
+This is a pre-release. Each zip carries everything Tundra needs, including [uv](https://github.com/astral-sh/uv) to set up Python.
+
+| System | Download |
+|---|---|
+| Linux, x64 | [Tundra-0.1.0-linux-x64-portable.zip](https://github.com/Phantom-Con-Artist/Tundra-Notebook/releases/download/v0.1.0/Tundra-0.1.0-linux-x64-portable.zip) |
+| Windows 10/11, x64 | [Tundra-0.1.0-win-x64-portable.zip](https://github.com/Phantom-Con-Artist/Tundra-Notebook/releases/download/v0.1.0/Tundra-0.1.0-win-x64-portable.zip) |
+
+Unzip it wherever you keep programs.
+
+- **Linux:** run `./tundra-notebook` in that folder. If it closes at once with a message about the sandbox (Ubuntu 24.04 and later), run this once in that folder: `sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox`.
+- **Windows:** run `tundra-notebook.exe`. The build is not signed yet, so SmartScreen may warn: choose *More info*, then *Run anyway*.
+
+The checksums are on the [release page](https://github.com/Phantom-Con-Artist/Tundra-Notebook/releases/tag/v0.1.0).
+
+## From source
+
+### What you need
 
 | | |
 |---|---|
@@ -18,7 +36,7 @@ Tundra has no installer yet. You get the source, install its parts with npm, and
 | [Git](https://git-scm.com) | 2.38 or newer is best |
 | A C++ compiler and Python | to build the terminal part |
 
-## Get it and start it
+### Get it and start it
 
 ```bash
 git clone https://github.com/Phantom-Con-Artist/Tundra-Notebook.git
@@ -29,7 +47,7 @@ npm run dev
 
 ## The first start
 
-On the first start Tundra makes two Python environments in `~/.tundra-notebook`: one to talk to kernels, and one for your notebooks. The status bar says **Python is ready** when it is done.
+On the first start Tundra makes two Python environments in `~/.tundra-notebook`: one to talk to kernels, and one for your notebooks. It uses a Python already on your machine, or downloads one, so this first start needs an internet connection. The status bar says **Python is ready** when it is done.
 
 Your notebooks live in `~/Tundra`. To use another folder, choose **Change folder** in the vault.
 
@@ -39,9 +57,11 @@ Your notebooks live in `~/Tundra`. To use another folder, choose **Change folder
 npm run dist
 ```
 
-This puts a runnable app in `apps/notebook/dist/linux-unpacked`. Copy that folder wherever you keep programs, and start `tundra-notebook` inside it.
+This puts a runnable app in `apps/notebook/dist/linux-unpacked`. Copy that folder wherever you keep programs, and start `tundra-notebook` inside it. `npm run portable -w tundra-notebook` makes the two portable zips instead.
 
 ## Update
+
+With a zip, download the new one and replace the folder; your notebooks and history stay in your home folder. From source:
 
 ```bash
 git pull
@@ -52,4 +72,4 @@ Then start it again, or build it again.
 
 ## Remove
 
-Delete the folder you cloned and `~/.tundra-notebook`. Your notebooks are ordinary files and stay where they are. History and chats are in `~/.tundra-notebook`, so they go with it.
+Delete the folder you unzipped or cloned, and `~/.tundra-notebook`. Your notebooks are ordinary files and stay where they are. History and chats are in `~/.tundra-notebook`, so they go with it.

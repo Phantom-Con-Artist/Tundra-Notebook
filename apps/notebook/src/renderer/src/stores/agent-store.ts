@@ -19,7 +19,7 @@ interface AgentStore {
   withCell: boolean
   running: { runId: string; notebookId: string } | null
   /** What an agent is doing to each cell now; '' is the whole notebook. */
-  touching: Record<string, { kind: AgentActivity['kind']; calls: number[]; since: number; who: string | null }>
+  touching: Record<string, { kind: AgentActivity['kind']; calls: number[]; since: number; who: string | null; sessionId: string }>
   /** The agent in the terminal, if that is where it runs. */
   terminalAgent: string | null
   follow: boolean
@@ -193,14 +193,21 @@ function ownRow(blocks: TurnBlock[], change: AgentChange, agentId: string, at: n
   return last?.kind === 'work' ? [...blocks.slice(0, -1), { kind: 'work', items: [...last.items, item] }] : [...blocks, { kind: 'work', items: [item] }]
 }
 
+/** The agent's own text of each cell it changed: Undo only puts back what is still the agent's. */
+const agentText = new Map<string, string>()
+
 function onChange(change: AgentChange): void {
   useAgentStore.setState((s) => {
     const baselines = new Map(s.baselines)
     for (const c of change.changes) {
       const key = baseKey(change.notebookId, c.cellId)
+      // A change of type alone leaves the text as it was: nothing to show or undo
+      if (c.kind === 'changed' && c.before === c.after) continue
       if (c.kind === 'changed' && !baselines.has(key)) baselines.set(key, c.before)
       else if (c.kind === 'added') baselines.set(key, null)
       else if (c.kind === 'removed') baselines.delete(key)
+      if (c.kind === 'removed') agentText.delete(key)
+      else agentText.set(key, c.after)
     }
     return { baselines }
   })
@@ -244,8 +251,16 @@ export function keepChange(cellId?: string): void {
 
 /** Put back the text from before agents touched this cell. The agent's text stays in its history. */
 export async function undoChange(cellId: string): Promise<void> {
-  const before = useAgentStore.getState().baselines.get(baseKey(useNotebookStore.getState().doc?.id ?? '', cellId))
+  const key = baseKey(useNotebookStore.getState().doc?.id ?? '', cellId)
+  const before = useAgentStore.getState().baselines.get(key)
   if (before === undefined) return
+  // Changed since the agent's edit: putting back the old text would throw that work away
+  const now = useNotebookStore.getState().cellsById.get(cellId)?.source
+  const theirs = agentText.get(key)
+  if (theirs !== undefined && now !== undefined && now !== theirs) {
+    useNotebookStore.getState().notify('This cell changed after the agent edited it, so Undo would replace that work. Its earlier versions are in History.')
+    return
+  }
   try {
     if (before === null) await window.tundra.deleteCell(cellId)
     else {
@@ -326,7 +341,7 @@ function touch(a: AgentActivity): void {
   if (a.phase === 'start') {
     useAgentStore.setState((s) => {
       const calls = [...(s.touching[key]?.calls ?? []), a.id]
-      return { touching: { ...s.touching, [key]: { kind: a.kind, calls, since: Date.now(), who: s.running ? s.agentId : s.terminalAgent } } }
+      return { touching: { ...s.touching, [key]: { kind: a.kind, calls, since: Date.now(), who: s.running ? s.agentId : s.terminalAgent, sessionId: a.sessionId } } }
     })
     const ui = useUiStore.getState()
     // Follow the work, but never pull the page from under someone who is typing

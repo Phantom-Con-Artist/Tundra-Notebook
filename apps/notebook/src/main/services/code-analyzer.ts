@@ -20,6 +20,16 @@ export interface NameFacts {
   /** Names used that Python or the kernel provides when no cell does. */
   builtins: string[]
   opaque: string[]
+  /** Names `del` removes for certain, and does not make again. */
+  deletes?: string[]
+  /** Names bound together to one drawing: fig, ax = plt.subplots(). */
+  figures?: string[][]
+  /** Names whose methods are called; a change only when the name is a drawing. */
+  draws?: string[]
+  /** Rebound by building on the last value: x += 1, x = x + 1. Run again, such a cell compounds. */
+  accumulates?: string[]
+  /** For each top-level function or class, the globals it reads when called. */
+  functions?: Record<string, string[]>
   /** Read inside a function body, so when it is called. */
   deferred?: string[]
   modules?: string[]
@@ -89,6 +99,11 @@ export class CodeAnalyzer {
   /** Null for cells that are not Python, or when the analyzer is unavailable. */
   async names(pythonPath: string, source: string): Promise<NameFacts | null> {
     return (await this.answer(pythonPath, source)).names
+  }
+
+  /** The names already known for this code, without waiting; undefined when not asked yet. */
+  cachedNames(pythonPath: string, source: string): NameFacts | null | undefined {
+    return this.cache.get(`${pythonPath}\0${source}`)?.names
   }
 
   /** Where the code stops being Python; null when it parses or is not meant to be Python. */

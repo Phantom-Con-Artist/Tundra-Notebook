@@ -6,6 +6,7 @@ import { join } from 'path'
 import type { AgentEvent, AgentSend } from '@shared/agent'
 import { BRIEFING, READ_ONLY_NOTE } from '@shared/agent-briefing'
 import { buildLaunch, parseLine } from './agent-adapters'
+import { launchable } from './win-launch'
 
 const MAX_LINE = 8 * 1024 * 1024
 const MAX_PROMPT = 100_000
@@ -65,7 +66,10 @@ export class AgentChat extends EventEmitter {
     // Its own group, so stopping it also stops what it started
     let child: ChildProcess
     try {
-      child = spawn(r.binary, launch.args, {
+      // A .cmd shim on Windows goes through cmd.exe, escaped
+      const l = launchable(r.binary, launch.args)
+      child = spawn(l.file, l.args, {
+        windowsVerbatimArguments: l.verbatim,
         cwd: r.cwd ?? homedir(),
         env: { ...process.env, ...launch.env, TUNDRA_MCP_URL: url },
         stdio: ['ignore', 'pipe', 'pipe'],

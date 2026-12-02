@@ -1,6 +1,7 @@
 import type { DisciplineSnapshot } from '@shared/discipline'
 import { say as sayMemory } from '@shared/memory'
-import { EMPTY, oldInputs, whyOld } from '@shared/sequence'
+import { sayNote } from '@shared/kernel-notes'
+import { downstream, EMPTY, oldInputs, whyOld } from '@shared/sequence'
 import { dirname } from 'path'
 import { NOTHING_RAN, type ExecutionCoordinator, type RunFinished, type RunStarted } from './execution-coordinator'
 import { markFiles, readOutputs, writtenFiles, type FileMark, type ImageContent, type Media } from './output-reader'
@@ -39,8 +40,15 @@ interface Live {
   /** The kernel said it failed, even if no error was printed. */
   failed?: boolean
   started?: boolean
+  /** The run this is about, once it started: a later run of the same cell is not this one. */
+  runId?: string
+  /** Its outputs when it ended, before anything else could clear them. */
+  outputs?: import('@shared/types').CellOutput[]
   /** Empty, or text, when its turn came. */
   skipped?: boolean
+  ended?: boolean
+  /** For a run someone else started: ends it here when the kernel says it ended. */
+  finish?: (end: 'ok' | Error) => void
 }
 
 interface Options {
@@ -71,7 +79,18 @@ export class AgentRuns {
     // Nothing waits from here on: a batch is queued whole before any of it can fail,
     // and two agents cannot both find the same cell idle
     if (!still() || sess.store.disposed || sess.store.getDocument().id !== docId) return false
-    for (const id of [cellIds].flat()) this.queue(sess, id, author, before, batchId)
+    for (const id of [cellIds].flat()) {
+      const going = this.live.get(`${sess.sessionId}\n${id}`)
+      const joined = going?.done === null ? going : null
+      this.queue(sess, id, author, before, batchId)
+      // A cell of this batch that was already running for someone else: if it fails, the rest of this batch is skipped too
+      const run = joined ?? (batchId ? this.live.get(`${sess.sessionId}\n${id}`) : undefined)
+      if (batchId && run && (joined || run.finish)) {
+        void run.promise.then((end) => {
+          if (end instanceof Error || run.failed) this.o.coordinator.skipRest?.(sess.sessionId, batchId)
+        })
+      }
+    }
     return true
   }
 
@@ -79,15 +98,21 @@ export class AgentRuns {
   private follow(): void {
     this.o.coordinator.on?.('run_started', (e: RunStarted) => {
       const live = this.live.get(`${e.sessionId}\n${e.cellId}`)
-      if (live?.done !== null) return
+      // Once started it is that run; another one starting (the person ran it again) is not this
+      if (live?.done !== null || live.runId) return
       live.code = e.code
       live.started = true
-      // The end of a run before this one is not its own
+      live.runId = e.runId
       live.failed = false
     })
     this.o.coordinator.on?.('run_finished', (e: RunFinished) => {
       const live = this.live.get(`${e.sessionId}\n${e.cellId}`)
-      if (live?.done === null && live.started) live.failed = e.status === 'error'
+      // Its own run's end only; a joined run that had already started takes the next end of the cell
+      if (!live || live.ended || !live.started || (live.runId !== undefined && live.runId !== e.runId)) return
+      live.ended = true
+      live.failed = e.status === 'error'
+      if (e.outputs) live.outputs = e.outputs
+      live.finish?.(e.status === 'ok' || e.status === 'error' ? 'ok' : new Error(`The run ended: ${e.status}.`))
     })
   }
 
@@ -96,10 +121,28 @@ export class AgentRuns {
     for (const key of this.live.keys()) if (key.startsWith(`${sessionId}\n`)) this.live.delete(key)
   }
 
+  /**
+   * A run the person (or another tool) started: follow it rather than queue the cell again.
+   * Null when the cell is neither running nor waiting.
+   */
+  private joinRun(sess: NotebookSession, cellId: string, before: Map<string, FileMark> = new Map()): Live | null {
+    const active = this.o.coordinator.getActiveCellId?.(sess.sessionId) === cellId
+    const queued = this.o.coordinator.getQueuedCellIds?.(sess.sessionId).includes(cellId)
+    if (!active && !queued) return null
+    const live: Live = { startedAt: Date.now(), before, done: null, code: sess.store.getCell(cellId)?.source ?? '', promise: Promise.resolve('ok') }
+    // Its start was before this; the next end of this cell is its end
+    if (active) Object.assign(live, { started: true, runId: undefined })
+    live.promise = new Promise<'ok' | Error>((resolve) => (live.finish = resolve)).then((end) => (live.done = end))
+    this.live.set(`${sess.sessionId}\n${cellId}`, live)
+    return live
+  }
+
   private queue(sess: NotebookSession, cellId: string, author: string, before: Map<string, FileMark>, batchId?: string): void {
     const key = `${sess.sessionId}\n${cellId}`
     const going = this.live.get(key)
     if (going && going.done === null) return
+    // Already running or waiting, started by the person: join it, never run it twice
+    if (this.joinRun(sess, cellId, before)) return
     const cell = sess.store.getCell(cellId)
     const live: Live = { startedAt: Date.now(), before, done: null, code: cell?.source ?? '', promise: Promise.resolve('ok') }
     // Known before it is asked for, since it may start at once
@@ -108,6 +151,7 @@ export class AgentRuns {
       .enqueueCell(sess.sessionId, cellId, author, batchId)
       .then((out) => {
         live.skipped = out === NOTHING_RAN
+        if (out !== NOTHING_RAN && Array.isArray(out)) live.outputs ??= out
         return 'ok' as const
       })
       .catch((err) => (err instanceof Error ? err : new Error(String(err))))
@@ -115,16 +159,20 @@ export class AgentRuns {
   }
 
   /** Wait a while, then report. Comes back early when the cell ends or asks the person something. */
-  async report(sess: NotebookSession, cellId: string, waitMs: number, tick?: (elapsedMs: number) => void): Promise<{ report: RunReport; images: ImageContent[] }> {
-    const live = this.live.get(`${sess.sessionId}\n${cellId}`)
+  async report(sess: NotebookSession, cellId: string, waitMs: number, tick?: (elapsedMs: number) => void, patient = false): Promise<{ report: RunReport; images: ImageContent[] }> {
+    let live = this.live.get(`${sess.sessionId}\n${cellId}`)
     const cells = sess.store.getDocument().cells
     const number = cells.findIndex((c) => c.id === cellId) + 1
     const base = { cell: number, cellId }
-    if (!live) return { report: { ...base, status: 'not_run', next: 'Nothing has run this cell through an agent. Use tundra_run_cell.' }, images: [] }
+    // Started by the person, or by another agent: wait on that run
+    if (!live || live.done !== null) live = (this.joinRun(sess, cellId) ?? live)
+    if (!live) return { report: { ...base, status: 'not_run', next: 'This cell is not running and has not run through an agent. Use tundra_run_cell.' }, images: [] }
 
     const until = Date.now() + waitMs
+    // Asked to wait while a prompt is up: the person is answering it, so keep waiting
+    const already = patient ? this.o.waitingFor(sess.sessionId, cellId) : null
     let prompt: string | null = null
-    while (live.done === null && Date.now() < until && (prompt = this.o.waitingFor(sess.sessionId, cellId)) === null) {
+    while (live.done === null && Date.now() < until && ((prompt = this.o.waitingFor(sess.sessionId, cellId)) === null || prompt === already)) {
       await Promise.race([live.promise, sleep(Math.min(1000, Math.max(1, until - Date.now())))])
       if (live.done === null) tick?.(Date.now() - live.startedAt)
     }
@@ -132,7 +180,9 @@ export class AgentRuns {
     const cell = sess.store.getCell(cellId)
     if (!cell) return { report: { ...base, status: 'stopped', next: 'The cell was deleted.' }, images: [] }
     const snapshot = live.done === null ? this.o.discipline(sess.sessionId) : await this.o.settled(sess.sessionId)
-    const read = await readOutputs(cell.outputs, live.code, this.o.media)
+    // Not started yet: what the cell shows is an older run's
+    const notYet = live.done === null && !live.started
+    const read = notYet ? { text: '', images: [], files: [], cut: 0, error: null } : await readOutputs(live.done !== null && live.outputs ? live.outputs : cell.outputs, live.code, this.o.media)
     const folder = sess.remote ? null : sess.store.getDocument().filePath
     // Looked for once, at the first report after the end; asking again tells the same
     if (live.done !== null && !live.written) {
@@ -146,19 +196,21 @@ export class AgentRuns {
     const ended = live.done === 'ok'
     const common: Omit<RunReport, 'status'> = {
       ...base,
-      runCount: cell.execution_count,
+      ...(notYet ? {} : { runCount: cell.execution_count }),
       durationMs: live.done === null || !ended ? Date.now() - live.startedAt : (cell.metadata.tundra?.durationMs ?? Date.now() - live.startedAt),
       ...(ended && sayMemory(cell.metadata.tundra?.memory) ? { memory: sayMemory(cell.metadata.tundra?.memory) } : {}),
-      output: read.text || (live.done === null ? '(nothing yet)' : '(no output)'),
+      output: read.text || (notYet ? '(not started yet)' : live.done === null ? '(nothing yet)' : '(no output)'),
       ...(read.cut ? { outputCut: read.cut } : {}),
       ...(read.files.length ? { files: read.files } : {}),
       ...(written.files.length ? { written: written.files.map(({ image: _image, ...f }) => f) } : {})
     }
     if (live.done === null) {
       if (prompt !== null) return { report: { ...common, status: 'needs_input', next: `The cell asks the person: ${JSON.stringify(prompt)}. Only they can answer, in the notebook. Tell them, then use tundra_wait. Or tundra_interrupt.` }, images }
-      const state = this.o.discipline(sess.sessionId)?.states[cellId]
-      const queued = state?.state === 'queued'
-      return { report: { ...common, status: queued ? 'queued' : 'still_running', next: `${queued ? `Waiting for ${state.queuePosition ?? 'some'} in line.` : 'Still running; this is the output so far.'} Use tundra_wait to keep waiting or tundra_interrupt to stop it.` }, images }
+      // The queue itself says, not a snapshot that may lag behind
+      const line = this.o.coordinator.getQueuedCellIds?.(sess.sessionId) ?? []
+      const queued = notYet && this.o.coordinator.getActiveCellId?.(sess.sessionId) !== cellId
+      const ahead = line.indexOf(cellId) + 1
+      return { report: { ...common, status: queued ? 'queued' : 'still_running', next: `${queued ? `Waiting for ${ahead > 0 ? ahead : 'some'} in line.` : 'Still running; this is the output so far.'} Use tundra_wait to keep waiting or tundra_interrupt to stop it.` }, images }
     }
     if (live.done instanceof Error) {
       const skipped = /Skipped/.test(live.done.message)
@@ -188,7 +240,13 @@ export class AgentRuns {
       if (l.to === cellId && l.certain && from === 'not_run') warnings.push(`It used ${l.names.join(', ')} from ${numberOf(l.from)}, which has not run in this kernel. The value is left from elsewhere.`)
     }
     for (const m of sequence.missing[cellId] ?? []) warnings.push(`It used ${m.name}, which no cell above defines${m.definedBelow ? `; ${numberOf(m.definedBelow)} below does` : ''}. It will fail in a fresh kernel.`)
-    const reach = new Set(sequence.links.filter((l) => l.from === cellId && l.certain).map((l) => l.to))
+    // What the kernel itself says about this cell now: a rerun that compounded, names it left behind, values from elsewhere
+    for (const n of snapshot?.kernel?.notes[cellId] ?? []) if (n.level !== 'info') warnings.push(sayNote(n, (id) => cells.findIndex((c) => c.id === id) + 1 || null))
+    // Outputs of other cells this run changed through a display handle
+    const updated = Object.values(snapshot?.states ?? {}).filter((s) => s.outputFrom === cellId && s.cellId !== cellId).map((s) => numberOf(s.cellId))
+    if (updated.length) warnings.push(`It updated the output of ${updated.join(', ')} through a display handle; that output now depends on this cell.`)
+    // Everything this cell reaches, however far down, along links that carry a value (not a function only defined)
+    const reach = downstream({ ...sequence, links: sequence.links.filter((l) => l.certain || l.branch) }, cellId)
     const out = [...old.keys()].filter((id) => id !== cellId && (reach.has(id) || old.get(id)?.from === cellId)).map(numberOf)
     return { ...(warnings.length ? { warnings } : {}), ...(out.length ? { nowOutOfDate: out } : {}) }
   }
