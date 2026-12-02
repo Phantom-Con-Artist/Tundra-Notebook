@@ -1,0 +1,46 @@
+---
+title: States and rings
+description: "What each state of a cell means in Tundra, what makes a cell stale, what old input is, and how to find everything that needs your attention."
+group: The notebook
+order: 1
+---
+
+## The states
+
+| State | Ring | What it means |
+|---|---|---|
+| **Not run** | Dashes, no number | Nothing has run in this kernel. A saved output may be old. |
+| **Queued** | Dots | It waits for its turn. |
+| **Running** | A turning arc | It is running now. |
+| **Fresh** | Closed, green | The output belongs to this code. |
+| **Stale** | Open, amber | The code changed after it ran. |
+| **Error** | Broken in three, red | The last run failed. |
+
+Shape and word say the same as the colour, so you never need the colour alone.
+
+## What makes a cell stale
+
+Only a change to what the code **does**. These do not count:
+
+- comments
+- blank lines
+- the style of quotes
+- spare parentheses
+
+Change a value and change it back, and the ring closes again: the code is once more the code that ran.
+
+## Old input
+
+A cell can be unchanged and still show something old, because a value it used has changed. Such a cell says **OLD INPUT**. Its own code is what ran, but what went into it is not what you see above.
+
+Tundra finds these links by reading your code. A cell uses the nearest cell above that defines a name.
+
+## What needs you
+
+The summary at the top right counts what is not current, such as *1 stale, 2 with old input*. Press it for a list, and press a line to go there.
+
+**Run stale** runs exactly those cells, in order. The key is <kbd class="kbd">Ctrl+Shift+Enter</kbd>.
+
+## When Tundra does not know
+
+Some things cannot be seen from code: a file that changed on disk, or a cell that changes a list in place. Tundra does not guess. It closes a ring only when output and code agree.

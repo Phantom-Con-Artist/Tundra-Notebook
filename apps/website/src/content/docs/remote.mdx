@@ -1,0 +1,28 @@
+---
+title: Run on another machine
+description: "Connect Tundra to any Jupyter server, such as Kaggle with its GPUs, and run a notebook there while you keep writing on your own machine."
+group: Your code
+order: 4
+---
+
+Choose **Run on another machine…** in the Kernel menu, and paste the address of a Jupyter server. Your code, and any data it loads, go to that machine.
+
+## Kaggle
+
+1. Open a notebook on Kaggle.
+2. Choose **Run**, then **Kaggle Jupyter Server**.
+3. Copy the **VS Code compatible URL**, and paste it in Tundra.
+
+## What to know
+
+- The address must start with `https`, unless the server is on your own machine.
+- **The address is a key.** Tundra keeps it in memory only, and never writes it to a file, a log or an agent's answer. Do the same.
+- Tundra makes its own kernel there, and stops only that one.
+- A notebook meant for another machine never falls back to yours by itself.
+
+## Not there yet
+
+- Joining a kernel that already runs.
+- Meters, packages and files of the other machine.
+- Colab. Its pages are not Jupyter servers.
+- Files a cell writes there stay there.

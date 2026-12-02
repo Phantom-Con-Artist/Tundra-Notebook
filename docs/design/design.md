@@ -114,7 +114,7 @@ First-view ink: notebook 20 to 45%, Vault 18 to 35%. Many actions in the first v
 
 | Asset | Purpose | Route | Source | Licence | Status |
 | --- | --- | --- | --- | --- | --- |
-| Mark: six cells of the {6,4} hyperbolic tiling around a hexagon with six right angles; every line has the radius of the outer ring (resources/logo) | Says whose window this is | SVG | drawn for Tundra | the project's | new |
+| Mark: six cells of the {6,4} hyperbolic tiling around a hexagon with six right angles; every line has the radius of the outer ring (packages/brand/logo) | Says whose window this is | SVG | drawn for Tundra | the project's | new |
 | Cell ring, 6 shapes | State of one cell, and its run button | SVG, one circle | drawn | the project's | new |
 | Notebook ring | State of a whole notebook, one arc per code cell | SVG | generated from data | the project's | new |
 | Utility glyphs: plus, cross, chevron, three dots, play, stop | Familiar controls | SVG | drawn on a 16 grid, 1.6 stroke | the project's | new |

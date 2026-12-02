@@ -1,0 +1,75 @@
+---
+import '@/styles/global.css'
+import Nav from '@/components/Nav.astro'
+import Footer from '@/components/Footer.astro'
+import Search from '@/components/Search'
+import { NAME, to } from '@/lib/site'
+
+interface Props {
+  title: string
+  description: string
+  /** What Barba calls this page. */
+  kind?: string
+  ground?: 'shade' | 'lit' | 'night'
+  jsonld?: object[]
+  index?: boolean
+  type?: 'website' | 'article'
+}
+const { title, description, kind = 'page', ground = 'shade', jsonld = [], index = true, type = 'website' } = Astro.props
+const full = title.startsWith(NAME) ? title : `${title} · ${NAME}`
+const canonical = new URL(Astro.url.pathname, Astro.site).href
+const card = new URL(to('/og.png'), Astro.site).href
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{full}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    {!index && <meta name="robots" content="noindex" />}
+    <link rel="icon" type="image/svg+xml" href={to('/favicon.svg')} />
+    <link rel="sitemap" href={to('/sitemap-index.xml')} />
+    <meta name="theme-color" content="#e8eef6" />
+    <meta property="og:site_name" content={NAME} />
+    <meta property="og:type" content={type} />
+    <meta property="og:title" content={full} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={card} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A ring of clear ice beside the words: the honest notebook." />
+    <meta name="twitter:card" content="summary_large_image" />
+    {jsonld.map((data) => <script type="application/ld+json" is:inline set:html={JSON.stringify(data).replaceAll('<', '\\u003c')} />)}
+  </head>
+  <body data-barba="wrapper">
+    <a class="skip" href="#content">Skip to the content</a>
+    <svg width="0" height="0" class="absolute" aria-hidden="true">
+      <defs>
+        <linearGradient id="spectrum" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e2533f" /><stop offset=".3" stop-color="#e0a03a" /><stop offset=".55" stop-color="#57b987" /><stop offset=".8" stop-color="#4d8fe0" /><stop offset="1" stop-color="#8a6be0" /></linearGradient>
+        <filter id="bend" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+          <feTurbulence type="fractalNoise" baseFrequency="0.006 0.018" numOctaves="1" seed="7" result="n" />
+          <feGaussianBlur in="n" stdDeviation="3" result="m" />
+          <feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G" result="r" />
+          <feDisplacementMap in="SourceGraphic" in2="m" scale="40" xChannelSelector="R" yChannelSelector="G" result="g" />
+          <feDisplacementMap in="SourceGraphic" in2="m" scale="34" xChannelSelector="R" yChannelSelector="G" result="b" />
+          <feColorMatrix in="r" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="R" />
+          <feColorMatrix in="g" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="G" />
+          <feColorMatrix in="b" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="B" />
+          <feBlend in="R" in2="G" mode="screen" result="RG" /><feBlend in="RG" in2="B" mode="screen" />
+        </filter>
+      </defs>
+    </svg>
+    <Nav />
+    <Search client:load base={to('/')} />
+    <div class="passage" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="15.915" pathLength="100" /></svg></div>
+    <p class="sr-only" aria-live="polite" id="page-said"></p>
+    <div data-barba="container" data-barba-namespace={kind} data-ground={ground} class="page">
+      <main id="content" tabindex="-1" class="outline-none"><slot /></main>
+      <Footer />
+    </div>
+    <script>import '@/scripts/main'</script>
+  </body>
+</html>

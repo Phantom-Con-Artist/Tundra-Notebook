@@ -1,0 +1,70 @@
+{
+  "name": "tundra-notebook",
+  "version": "0.1.0",
+  "description": "A desktop notebook for Python that knows whether its output is still true",
+  "license": "MIT",
+  "author": "Subhradeep Sarkar",
+  "homepage": "https://github.com/Phantom-Con-Artist/Tundra-Notebook#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Phantom-Con-Artist/Tundra-Notebook.git",
+    "directory": "apps/notebook"
+  },
+  "bugs": "https://github.com/Phantom-Con-Artist/Tundra-Notebook/issues",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.node.json --noEmit --composite false && tsc -p tsconfig.web.json --noEmit --composite false",
+    "postinstall": "electron-builder install-app-deps",
+    "dist": "electron-vite build && electron-builder --linux dir --publish never"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.8.1",
+    "@codemirror/lang-markdown": "^6.3.2",
+    "@codemirror/lang-python": "^6.1.7",
+    "@codemirror/language": "^6.11.0",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.5.2",
+    "@codemirror/view": "^6.36.5",
+    "@fontsource-variable/ysabeau-office": "^5.3.0",
+    "@fontsource/commit-mono": "^5.3.0",
+    "@lezer/highlight": "^1.2.5",
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "@radix-ui/react-dialog": "^1.1.14",
+    "@radix-ui/react-dropdown-menu": "^2.1.15",
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0",
+    "ansi-to-html": "^0.7.2",
+    "dompurify": "^3.5.0",
+    "katex": "^0.16.22",
+    "marked": "^15.0.12",
+    "node-pty": "^1.0.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "simple-icons": "^14.12.3",
+    "zod": "^3.25.28",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/katex": "^0.16.7",
+    "@types/node": "^22.15.21",
+    "@types/react": "^19.1.6",
+    "@types/react-dom": "^19.1.5",
+    "@vitejs/plugin-react": "^4.5.0",
+    "electron": "36.9.5",
+    "electron-builder": "^26.0.12",
+    "electron-vite": "^3.1.0",
+    "jsdom": "^26.1.0",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^5.1.2"
+  }
+}

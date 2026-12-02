@@ -1,0 +1,32 @@
+---
+title: Flow
+description: "The Flow panel draws your notebook as you type: a band for each heading, what every cell does, and the values that pass between them."
+group: The notebook
+order: 3
+---
+
+import { Image } from 'astro:assets'
+import flow from '@/assets/shots/flow-light.png'
+
+
+Open **Flow** from the status bar. It draws the notebook as you write it.
+
+<Image src={flow} widths={[800, 1400, 2000]} sizes="(min-width: 1024px) 700px, 92vw" alt="The Flow panel. Cells are cards in bands named after the headings, joined by lines that carry the names of the values." />
+
+## How to read it
+
+- A **band** is a heading in your notebook and the cells under it.
+- A **card** is a cell. It says what the cell does: loads, defines, works, models, shows, saves or checks.
+- A **line** carries the names of the values that go from one cell to another.
+
+A solid line means the cells ran in this order. A dotted line comes from the code, and has not run yet. An amber line means the first cell ran again later, so the second has old input.
+
+## Use it
+
+Press a card to go to its cell. Below the picture you see what that cell takes, what it makes, and which cells it feeds. Big notebooks fold themselves; **Close all** and **Widen** give you more room.
+
+Flow only shows. Nothing in it edits or runs.
+
+## Where it stops
+
+Flow reads your code; it does not run it. It cannot follow a value through a file on disk, or a name that is built while the code runs.

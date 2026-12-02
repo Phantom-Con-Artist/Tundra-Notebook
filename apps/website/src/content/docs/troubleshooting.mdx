@@ -1,0 +1,32 @@
+---
+title: When something is wrong
+description: "What to do when Python does not get ready, a kernel stops, an agent cannot see the notebook, or a ring does not behave as you expect in Tundra."
+group: More
+order: 3
+---
+
+## Python does not get ready
+
+Check that `uv` works in a terminal: `uv --version`. Tundra needs a connection the first time, to get its packages. If it stopped half way, close Tundra and delete `~/.tundra-notebook/default-kernel`; it is made again on the next start.
+
+## The kernel stopped
+
+A kernel that ran out of memory is stopped by the system. Restart it with <kbd class="kbd">0</kbd> <kbd class="kbd">0</kbd>, and look at what each run added in the memory panel.
+
+## An agent cannot see the notebook
+
+- Is Tundra open? An agent started before Tundra finds no server until it loads its servers again.
+- Does the agent say **connect once**? Press it, and choose **Connect**. This is also needed again after you move the folder Tundra is in.
+- Is the agent's own model refused? Choose another one next to its name.
+
+## A ring stays closed and I think it should not
+
+Tundra sees your code, not your files. If a cell reads a file that changed, run the cell again.
+
+## A ring opens and I think it should not
+
+Tell us. Add the smallest notebook that shows it, without private data: [open an issue](https://github.com/Phantom-Con-Artist/Tundra-Notebook/issues).
+
+## Start over
+
+Close Tundra and delete `~/.tundra-notebook`. Your notebooks stay. History, chats and environments go.

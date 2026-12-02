@@ -1,0 +1,46 @@
+---
+title: Git for notebooks
+description: "Tundra gives Git a plain Python file instead of notebook JSON. Commit, branch, merge by cell and set work aside, without conflict marks."
+group: Your code
+order: 1
+---
+
+import { Image } from 'astro:assets'
+import git from '@/assets/shots/git-light.png'
+
+
+Notebook files are hard on Git: every run changes numbers and pictures, and a conflict can leave a file that no longer opens. Tundra takes another way.
+
+<Image src={git} widths={[800, 1400, 2000]} sizes="(min-width: 1024px) 700px, 92vw" alt="The Git panel. One cell was changed since the last commit, and an earlier version is listed below." />
+
+## What Git sees
+
+For `name.ipynb`, Git tracks **`name.nb.py`**: your code and text as plain Python. Outputs stay in the notebook, which Git is told to ignore on this machine. So running a notebook is never a change, and diff, blame and review work in any tool.
+
+The Python file is written only if it converts back to exactly the same notebook.
+
+## Commit
+
+Open **Git** from the status bar. It lists the cells that changed. Write a line about it, and choose **Commit**.
+
+## Branches
+
+Choose the branch button to make a branch, switch to one, or merge one in.
+
+Merging works **by cell**. Changes to different cells combine by themselves. Where both sides changed the same lines, you see both and choose: one side, the other, both, or a text of your own. No conflict marks reach your files.
+
+## Set aside
+
+**Set aside** puts your changes away, so you can do something else first. **Bring back** returns them.
+
+## From a fresh clone
+
+A clone has the `.nb.py` files and no notebooks. Open one from the vault, and Tundra makes its notebook.
+
+## What it will not do
+
+- Run hooks, or any program a repository names.
+- Push or pull. Use your terminal for those.
+- Work in a repository whose settings name filters or merge drivers, for branches and merges.
+
+Notebooks in other languages than Python are committed as `.ipynb` without outputs.

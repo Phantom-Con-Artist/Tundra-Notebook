@@ -27,12 +27,12 @@ npm run build
 
 Some tests are skipped when they lack what they need. Those on tensors and tables want a Python with `numpy pandas polars torch jax ipykernel`, named in `TUNDRA_ML_PYTHON`.
 
-Changes to the interface should also be seen in the real app. [tests/journeys](tests/journeys) holds scripts that drive it without touching your own files. They need Playwright:
+Changes to the interface should also be seen in the real app. [apps/notebook/tests/journeys](apps/notebook/tests/journeys) holds scripts that drive it without touching your own files. They need Playwright:
 
 ```bash
 npm i --no-save playwright
 npm run build
-node tests/journeys/mcp-runs.mjs
+node apps/notebook/tests/journeys/mcp-runs.mjs
 ```
 
 ## What we hold to

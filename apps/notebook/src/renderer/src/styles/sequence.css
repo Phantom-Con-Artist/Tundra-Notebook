@@ -1,0 +1,303 @@
+/* ------------------------------------------- Which cell feeds which, in the margin */
+
+.sheet {
+  position: relative;
+}
+/* Counting costs a pass over every cell, so only while numbers show */
+.page[data-numbered] .sheet {
+  counter-reset: cell;
+}
+.page[data-numbered] .cell {
+  counter-increment: cell;
+}
+.threads {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--margin);
+  height: 100%;
+  overflow: visible;
+  z-index: 3;
+  pointer-events: none;
+}
+.threads path {
+  fill: none;
+  stroke: var(--soft);
+  stroke-width: 1.5;
+}
+.threads circle {
+  fill: var(--soft);
+}
+.threads [data-status="planned"] path:not(.thread-arrow) {
+  stroke-dasharray: 2 4;
+}
+.threads [data-status="old"],
+.threads [data-status="other"] {
+  --soft: var(--stale-light);
+}
+.threads [data-status="old"] path:not(.thread-arrow),
+.threads [data-status="other"] path:not(.thread-arrow) {
+  stroke-width: 2;
+  stroke-dasharray: 9 3;
+}
+/* While others need to say which cell, every cell says its number */
+.page[data-numbered] .margin-col::after {
+  content: "cell " counter(cell);
+  font-size: var(--t-num);
+  line-height: 1.2;
+  color: var(--soft);
+}
+.page[data-numbered] .cell:not([data-type="code"]) .margin-col::after {
+  margin-top: 6px;
+}
+.margin-col .word {
+  max-width: 70px;
+  white-space: normal;
+  text-align: center;
+}
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s4);
+}
+.foot .link {
+  min-height: 24px;
+}
+.arcs {
+  position: relative;
+  margin: var(--s3) 0;
+}
+.arc-lines {
+  position: absolute;
+  inset: 0 auto auto 0;
+  overflow: visible;
+}
+.arc-lines path {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 1.25;
+}
+.arc-lines path[data-status="planned"] {
+  stroke-dasharray: 2 4;
+}
+.arc-lines path[data-status="old"],
+.arc-lines path[data-status="other"] {
+  stroke: var(--stale-light);
+  stroke-dasharray: 9 3;
+}
+.arc-lines path[data-near] {
+  stroke-width: 2.25;
+}
+.arc-lines path[data-near]:not([data-status="old"], [data-status="other"]) {
+  stroke: var(--ink);
+}
+.arc-lines path[data-dim] {
+  opacity: 0.45;
+}
+.arc-rows {
+  padding-left: 46px;
+}
+.arc-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  height: 38px;
+  padding: 0 var(--s2);
+  border-radius: var(--r-control);
+}
+.arc-row:hover {
+  background: var(--hover);
+}
+.arc-row[aria-current] {
+  background: var(--lit);
+}
+.arc-row .ring {
+  font-size: 18px;
+}
+.arc-row .ring circle {
+  stroke-width: 3.4;
+}
+.arc-row code {
+  font: 400 var(--t-meta) var(--code);
+}
+.arc-no {
+  min-width: 2ch;
+  font: 500 var(--t-num) var(--code);
+  color: var(--soft);
+  text-align: right;
+}
+.missing li {
+  padding: 2px 0;
+}
+
+/* ----------------------------------------------------------- History and git docks */
+
+.dock-left:is([data-panel="sequence"], [data-panel="history"], [data-panel="git"], [data-panel="runtime"]) {
+  width: clamp(320px, 28vw, 440px);
+}
+.dock-lead {
+  margin-bottom: var(--s3);
+  overflow-wrap: anywhere;
+}
+.dock-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-bottom: var(--s3);
+}
+.dock-section {
+  margin-top: var(--s5);
+}
+.versions {
+  margin: 0 -10px;
+}
+.version {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  min-height: 36px;
+  padding: 2px 10px;
+  border-radius: var(--r-control);
+}
+.version:hover {
+  background: var(--hover);
+}
+.version[aria-expanded="true"] {
+  font-weight: 680;
+}
+.version code {
+  font: 400 var(--t-meta) var(--code);
+}
+.version .ring {
+  font-size: 16px;
+}
+.version .ring circle {
+  stroke-width: 3.6;
+}
+.version .meta {
+  flex: none;
+  font-weight: 500;
+}
+.version-kind {
+  flex: none;
+  width: 4.6em;
+  font-size: var(--t-meta);
+}
+.version-body {
+  display: grid;
+  gap: var(--s2);
+  justify-items: start;
+  padding: var(--s1) 10px var(--s3);
+}
+.version-body > .versions {
+  margin: 0;
+}
+.version-body > :is(.diff, .versions) {
+  width: 100%;
+}
+.diff {
+  max-height: 300px;
+  overflow: auto;
+  padding: var(--s2) 0;
+  border-radius: var(--r-control);
+  background: var(--lit);
+  font: 400 var(--t-meta)/1.55 var(--code);
+  white-space: pre;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.diff-plain {
+  padding-inline: var(--s3);
+}
+.diff-line,
+.diff-gap {
+  display: block;
+  min-width: max-content;
+  padding: 0 var(--s3) 0 var(--s2);
+}
+.diff-gap {
+  color: var(--faint);
+}
+.diff-line i {
+  display: inline-block;
+  width: 2ch;
+  font-style: normal;
+  color: var(--soft);
+  user-select: none;
+}
+.diff-line[data-kind="add"] {
+  background: color-mix(in oklch, var(--fresh-light) 14%, transparent);
+}
+.diff-line[data-kind="del"] {
+  background: color-mix(in oklch, var(--error-light) 12%, transparent);
+}
+.branch-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.conflicts {
+  margin-bottom: var(--s3);
+}
+.conflicts fieldset {
+  min-width: 0;
+  padding: var(--s3) 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.conflicts legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+}
+.conflicts legend + * {
+  clear: both;
+}
+.conflicts .diff {
+  margin: var(--s2) 0;
+}
+.dock-acts .button.primary:disabled {
+  background: var(--hover);
+  color: var(--soft);
+}
+.choices {
+  margin-bottom: 0;
+}
+.choices .button[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--lit);
+}
+.code-input {
+  padding: var(--s2) var(--s3);
+  margin-top: var(--s2);
+  font: 400 var(--t-meta)/1.5 var(--code);
+  resize: vertical;
+}
+.commit-form .input {
+  flex: 1 1 130px;
+  width: auto;
+  min-width: 0;
+}
+.commit-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: var(--s3) 0;
+}
+.export-notes {
+  margin: var(--s2) 0;
+  padding-left: 1.2em;
+  list-style: disc;
+}
+.export-button .chev {
+  width: 14px;
+}
+/* A long note wraps inside the cell instead of running past it */
+.foot > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

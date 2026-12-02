@@ -1,0 +1,23 @@
+---
+import Base from '@/layouts/Base.astro'
+import { FAQ } from '@/data/faq'
+import { REPO, to } from '@/lib/site'
+const jsonld = [{ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: FAQ.flatMap((g) => g.items).map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a.join(' ') } })) }]
+const id = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, '-')
+---
+<Base title="Questions and answers" description="Plain answers about Tundra, the Python notebook: how it differs from Jupyter, what it runs on, Git, AI agents, privacy, GPUs and opening your notebooks." jsonld={jsonld} ground="lit">
+  <div class="wrap pb-[var(--section)] pt-[clamp(9rem,18vh,13rem)]">
+    <h1 class="max-w-[12ch] text-[length:var(--text-hero)]">Questions, plainly answered.</h1>
+    <div class="mt-[clamp(4rem,10vh,8rem)] grid gap-24">
+      {FAQ.map((g) => (
+        <section class="grid gap-x-20 gap-y-8 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]" aria-labelledby={id(g.group)}>
+          <h2 id={id(g.group)} class="text-[2.2rem]">{g.group}</h2>
+          <div>{g.items.map((f) => (
+            <details class="q" id={id(f.q)}><summary>{f.q}</summary><div class="prose text-soft">{f.a.map((p) => <p>{p}</p>)}{f.more && <p><a href={to(f.more.href)}>{f.more.label}</a></p>}</div></details>
+          ))}</div>
+        </section>
+      ))}
+    </div>
+    <p class="lead mt-24">Not here? <a class="link text-ink" href={`${REPO}/issues`}>Ask on GitHub</a>.</p>
+  </div>
+</Base>

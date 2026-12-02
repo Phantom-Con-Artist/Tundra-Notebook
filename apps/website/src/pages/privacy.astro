@@ -1,0 +1,30 @@
+---
+import Base from '@/layouts/Base.astro'
+import { REPO } from '@/lib/site'
+---
+<Base title="Privacy" description="What Tundra and this website do with your data. The app has no account, no telemetry and no cloud. The website sets no cookies and tracks nobody." ground="lit">
+  <div class="wrap pb-[var(--section)] pt-[clamp(9rem,18vh,13rem)]">
+    <h1 class="text-[length:var(--text-hero)]">Privacy</h1>
+    <div class="prose mt-16">
+      <p class="lead">The short version: Tundra keeps your work on your machine, and this website does not know who you are.</p>
+      <h2>The app</h2>
+      <ul>
+        <li>Tundra has no account, no telemetry and no cloud of its own.</li>
+        <li>Notebooks are ordinary files in a folder you choose. History and chats are kept in a small database in <code>~/.tundra-notebook</code>.</li>
+        <li>Packages are downloaded with uv when you ask for them, or when the app sets up its Python on the first start.</li>
+        <li>The address of a remote Jupyter server can hold a key. It stays in memory, and is never written to a file, a log or an agent’s answer.</li>
+      </ul>
+      <h2>Agents</h2>
+      <p>An agent is a program you installed, with your own account. When you use one, it sends what it reads to its provider, under that provider’s terms. Tundra decides only which tools it is offered: all of them in Edit mode, and only those that read in Ask mode.</p>
+      <h2>Opening files from others</h2>
+      <ul>
+        <li>Opening a notebook never starts a Python that the file names.</li>
+        <li>HTML from a notebook is sanitised, and scripts stay in a sandbox.</li>
+        <li>Git runs no hooks, and no program that a repository names.</li>
+      </ul>
+      <p>Found a hole? <a href={`${REPO}/security/advisories/new`}>Tell us in private</a>.</p>
+      <h2>This website</h2>
+      <p>It sets no cookies, loads nothing from other companies, and has no analytics. Whoever hosts it can see ordinary access logs, such as the address a request came from.</p>
+    </div>
+  </div>
+</Base>

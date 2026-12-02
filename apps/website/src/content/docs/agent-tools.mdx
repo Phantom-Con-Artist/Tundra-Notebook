@@ -1,0 +1,54 @@
+---
+title: Tools for agents
+description: "All 44 tools that Tundra offers to agents through its built-in MCP server: which ones read, which ones change, and which ones run code."
+group: Agents
+order: 2
+---
+
+Tundra has a built-in [MCP](https://modelcontextprotocol.io) server on your own machine. Its address holds a key: one for Edit, and one for Ask that is offered only the tools marked **read**.
+
+## Read
+
+`tundra_read_notebook`, `tundra_get_notebook_info`, `tundra_list_cells`, `tundra_read_cell`, `tundra_read_output`, `tundra_search`, `tundra_get_metadata`, `tundra_list_sessions`
+
+The notebook with its states, one cell, or an output again, without running anything.
+
+## See
+
+`tundra_screenshot_cell`, `tundra_screenshot_notebook`, `tundra_read_flow`, `tundra_screenshot_flow`
+
+Pictures of cells or the whole notebook, and the flow in words, in Mermaid or as a picture. All of them only read.
+
+## Look inside
+
+`tundra_inspect_variables`, `tundra_list_packages`, `tundra_detect_gpu`
+
+All of them only read.
+
+## Python text
+
+`tundra_read_python` and `tundra_python_to_cells` read. `tundra_apply_python` puts an edited whole back.
+
+## Change
+
+`tundra_insert_cell`, `tundra_edit_cell`, `tundra_edit_cells`, `tundra_delete_cell`, `tundra_move_cell`, `tundra_set_cell_type`, `tundra_rename`, `tundra_undo_change`, `tundra_update_metadata`, `tundra_save_notebook`
+
+Changes over many cells are all or nothing. A rename follows the scope of the name.
+
+## Run
+
+`tundra_run_cell`, `tundra_run_cells`, `tundra_wait`, `tundra_interrupt`
+
+One answer holds the status, the output, plots as images, the files that were written, the error with its line, and the cells that are now out of date.
+
+## History
+
+`tundra_cell_history` and `tundra_compare_versions` read. `tundra_restore_version` puts a version back.
+
+## Git
+
+`tundra_git_status` and `tundra_git_show` read. `tundra_git_commit`, `tundra_git_branch`, `tundra_git_merge`, `tundra_git_set_aside` and `tundra_git_bring_back` change the repository. None of them deletes, discards or restores.
+
+## Environment
+
+`tundra_install_packages`, `tundra_create_notebook_env`

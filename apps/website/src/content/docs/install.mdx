@@ -1,0 +1,55 @@
+---
+title: Install
+description: "How to install Tundra on Linux: what you need, the four commands, what happens on the first start, how to update and how to remove it."
+group: Start
+order: 2
+---
+
+Tundra has no installer yet. You get the source, install its parts with npm, and start it. This takes a few minutes.
+
+<div class="note">Tundra is developed and tested on **Linux**. It is built with Electron, so Windows and macOS may work, but they are not tested.</div>
+
+## What you need
+
+| | |
+|---|---|
+| [Node.js](https://nodejs.org) | 22 or newer |
+| [uv](https://docs.astral.sh/uv/) | makes the Python environments |
+| [Git](https://git-scm.com) | 2.38 or newer is best |
+| A C++ compiler and Python | to build the terminal part |
+
+## Get it and start it
+
+```bash
+git clone https://github.com/Phantom-Con-Artist/Tundra-Notebook.git
+cd Tundra-Notebook
+npm install
+npm run dev
+```
+
+## The first start
+
+On the first start Tundra makes two Python environments in `~/.tundra-notebook`: one to talk to kernels, and one for your notebooks. The status bar says **Python is ready** when it is done.
+
+Your notebooks live in `~/Tundra`. To use another folder, choose **Change folder** in the vault.
+
+## Make an app you can keep
+
+```bash
+npm run dist
+```
+
+This puts a runnable app in `apps/notebook/dist/linux-unpacked`. Copy that folder wherever you keep programs, and start `tundra-notebook` inside it.
+
+## Update
+
+```bash
+git pull
+npm install
+```
+
+Then start it again, or build it again.
+
+## Remove
+
+Delete the folder you cloned and `~/.tundra-notebook`. Your notebooks are ordinary files and stay where they are. History and chats are in `~/.tundra-notebook`, so they go with it.

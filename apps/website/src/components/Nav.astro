@@ -1,0 +1,22 @@
+---
+import mark from '@tundra/brand/logo/mark.svg?raw'
+import { NAV, REPO, to } from '@/lib/site'
+---
+<header class="nav pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center px-3 pt-3 sm:pt-5">
+  <nav data-over="shade" class="glass bend pointer-events-auto flex w-full max-w-[820px] items-center gap-1 rounded-full py-1.5 pl-2 pr-1.5 text-[0.95rem] text-ink" aria-label="Main">
+    <a class="flex min-h-11 items-center gap-2.5 rounded-full pl-2.5 pr-2.5 font-semibold" href={to('/')} aria-label="Tundra, home">
+      <span class="block size-6" set:html={mark.replace('role="img" aria-label="Tundra"', 'aria-hidden="true" width="24" height="24"')} /> <span class="hidden min-[430px]:inline">Tundra</span>
+    </a>
+    <span class="flex-1"></span>
+    {NAV.map((n, i) => <a class:list={["nav-link min-h-11 items-center rounded-full px-3.5 sm:flex", i === 0 ? "flex" : "hidden"]} href={to(n.href)} data-nav={n.href}>{n.label}</a>)}
+    <button type="button" class="nav-link flex min-h-11 items-center gap-2 rounded-full px-3.5" data-search aria-haspopup="dialog">
+      <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current [stroke-width:1.6]" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3.5 3.5" stroke-linecap="round" /></svg>
+      <span class="hidden md:inline">Search</span><span class="sr-only md:hidden">Search</span>
+    </button>
+    <a class="button solid !min-h-11 !px-4 sm:!px-5 text-[0.95rem]" href={REPO}>Get Tundra</a>
+  </nav>
+</header>
+<style>
+  .nav-link { color: var(--soft); transition: color 160ms, background-color 160ms; }
+  .nav-link:hover, .nav-link[aria-current] { color: var(--ink); background: color-mix(in oklch, var(--ink) 6%, transparent); }
+</style>

@@ -1,0 +1,11 @@
+---
+import Base from '@/layouts/Base.astro'
+import { to } from '@/lib/site'
+---
+<Base title="Not found" description="This page does not exist. Go back to the overview of Tundra, the Python notebook, or search its documentation to find what you were looking for." index={false}>
+  <div class="wrap grid min-h-[88svh] content-center gap-10 py-40">
+    <h1 class="text-[length:var(--text-hero)]">This page has not run.</h1>
+    <p class="lead max-w-[44ch]">There is nothing at this address. It may have moved, or the link may have a slip in it.</p>
+    <div class="flex flex-wrap gap-3"><a class="button solid" href={to('/')}>Go to the overview</a><a class="button glass" href={to('/docs/')}>Read the docs</a></div>
+  </div>
+</Base>

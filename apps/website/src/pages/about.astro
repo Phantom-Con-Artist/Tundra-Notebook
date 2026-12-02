@@ -1,0 +1,52 @@
+---
+import { Image } from 'astro:assets'
+import mark from '@tundra/brand/logo/mark.svg?raw'
+import Base from '@/layouts/Base.astro'
+import stale from '@/assets/shots/stale-light.png'
+import { REPO } from '@/lib/site'
+---
+<Base title="About" description="Why Tundra exists, what it holds to, and where it stands today. An independent, open source Python notebook built around one question: is this still true?">
+  <div class="wrap pt-[clamp(9rem,18vh,13rem)]">
+    <h1 class="max-w-[15ch] text-[length:var(--text-hero)]">Built around one question.</h1>
+    <p class="lead mt-12 max-w-[50ch]">Is what I see still true? Everyone who works in a notebook asks it, usually without saying so. Tundra was made to answer it, every time, without being asked.</p>
+  </div>
+  <div class="wrap section">
+    <Image class="shot" src={stale} widths={[900, 1400, 2400]} sizes="(min-width: 1400px) 1270px, 92vw" alt="A notebook in Tundra. A threshold was changed from 0.50 to 0.25 and not run, so its ring is open and the plot below is marked as having old input." fetchpriority="high" loading="eager" />
+  </div>
+  <section data-ground="night" class="section" aria-labelledby="why">
+    <div class="wrap grid gap-x-20 gap-y-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <h2 id="why" class="text-[length:var(--text-title)]" data-rise>A notebook can lie without anyone lying.</h2>
+      <div class="lead grid gap-6" data-rise>
+        <p>You run a cell. You change a number. You go for coffee. The plot below still shows the old number, and nothing on the screen disagrees.</p>
+        <p>Nobody did anything wrong. The notebook simply does not remember what ran, so it cannot know. Tundra keeps the exact code behind every run. That one decision is where everything else comes from: the ring, the history, the flow, the honest diff.</p>
+      </div>
+    </div>
+  </section>
+  <section class="section" aria-labelledby="hold">
+    <div class="wrap">
+      <h2 id="hold" class="text-[length:var(--text-title)]" data-rise>What we hold to</h2>
+      <ul class="rows mt-14">
+        <li><h3 class="text-[1.45rem]">Never lie about output</h3><p class="text-soft">A ring closes only when output and code agree. When something is not known, Tundra says so.</p></li>
+        <li><h3 class="text-[1.45rem]">Never lose work</h3><p class="text-soft">Anything replaced can be brought back. A file someone else wrote is never overwritten in silence.</p></li>
+        <li><h3 class="text-[1.45rem]">Trust no file by default</h3><p class="text-soft">Notebooks and repositories are untrusted. No program they name is run by opening them.</p></li>
+        <li><h3 class="text-[1.45rem]">Agents never get more than you see</h3><p class="text-soft">What an agent does happens in front of you, in the same notebook, and can be undone.</p></li>
+        <li><h3 class="text-[1.45rem]">Colour is for state</h3><p class="text-soft">In the app, colour means something happened: red for an error, amber for old, green for true, blue for running. They follow the order of a halo of light in ice, red inside and blue outside.</p></li>
+      </ul>
+    </div>
+  </section>
+  <section data-ground="lit" class="section" aria-labelledby="now">
+    <div class="wrap grid gap-x-20 gap-y-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <h2 id="now" class="text-[length:var(--text-title)]" data-rise>Where it stands</h2>
+      <div class="prose">
+        <p>Tundra is version 0.1. It is an independent project by one person, Subhradeep Sarkar, and it is developed in the open under the MIT License.</p>
+        <p>It works every day on Linux. Windows and macOS have not been tested. There is no installer. Screen readers and GPUs from Apple and AMD have not been checked in practice. What is missing is written down rather than hidden.</p>
+        <p>Bug reports, ideas and pull requests are welcome. <a href={`${REPO}/blob/main/CONTRIBUTING.md`}>Here is how to start</a>.</p>
+        <h3>The mark</h3>
+        <div class="flex items-center gap-8">
+          <span class="block size-24 flex-none" set:html={mark.replace('role="img" aria-label="Tundra"', 'aria-hidden="true" width="96" height="96"')} />
+          <p>Six cells around a hexagon with six right angles. Such a shape cannot lie flat on ordinary paper; it belongs to a curved, hyperbolic plane. Every line in it has the radius of the outer ring.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</Base>

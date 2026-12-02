@@ -1,0 +1,225 @@
+/* The code editor inside a panel, and the change notes it carries */
+
+/* Stands in for an editor that is off screen, at the same size */
+.editor-idle {
+  padding: 10px var(--s4) 10px 21px;
+  font: 400 var(--t-meta)/1.6 var(--code);
+  tab-size: 4;
+  overflow: hidden;
+}
+.cell:not([data-type="code"]) .editor-idle {
+  white-space: pre-wrap;
+}
+.cm-editor {
+  font-size: var(--t-meta);
+  background: none;
+}
+.cm-editor.cm-focused {
+  outline: none;
+}
+.cm-editor .cm-scroller {
+  font-family: var(--code);
+  line-height: 1.6;
+  border-radius: var(--r-surface);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.cm-editor .cm-content {
+  padding: 10px var(--s4) 10px 5px;
+  caret-color: var(--ink);
+}
+.cm-editor .cm-line {
+  padding: 0 2px 0 3px;
+}
+.cell:not([data-type="code"]) .cm-content {
+  padding-left: 18px;
+}
+.cm-editor .cm-gutters {
+  background: none;
+  border: 0;
+}
+.cm-editor .cm-content ::selection {
+  background: var(--select);
+}
+.cm-editor .cm-cursor {
+  border-left: 2px solid var(--ink);
+}
+.cm-editor .cm-placeholder {
+  color: var(--faint);
+}
+.cm-editor.cm-focused .cm-matchingBracket,
+.cm-editor .cm-matchingBracket {
+  background: none;
+  outline: 1px solid var(--edge);
+  border-radius: 2px;
+}
+.cm-editor .cm-selectionMatch,
+.cm-editor .cm-searchMatch {
+  background: color-mix(in oklch, var(--select) 55%, transparent);
+}
+.cm-editor .cm-searchMatch.cm-searchMatch-selected {
+  background: var(--select);
+  outline: 1px solid var(--edge);
+}
+.cm-editor .cm-tooltip,
+.cm-tooltip {
+  z-index: 30;
+  border: 0;
+  border-radius: var(--r-surface);
+  background: var(--lit);
+  color: var(--ink);
+  box-shadow: var(--pop);
+  overflow: hidden;
+}
+.cm-tooltip.cm-tooltip-autocomplete > ul {
+  padding: 6px;
+  font: 400 var(--t-meta)/1.6 var(--code);
+}
+.cm-tooltip.cm-tooltip-autocomplete > ul > li {
+  padding: 2px var(--s2);
+  border-radius: var(--r-control);
+}
+.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background: var(--pick);
+  color: var(--ink);
+}
+.cm-completionMatchedText {
+  text-decoration: none !important;
+  font-weight: 500;
+  color: var(--syn-function);
+}
+.cm-completionIcon {
+  display: none;
+}
+.cm-editor .cm-panels {
+  background: none;
+  color: var(--ink);
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--r-surface) var(--r-surface);
+}
+.cm-editor .cm-panel.cm-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  padding: var(--s2) 36px var(--s2) var(--s3);
+  font: 500 var(--t-meta)/1.4 var(--words);
+}
+.cm-editor .cm-panel.cm-search br {
+  display: none;
+}
+.cm-editor .cm-panel.cm-search :is(input, button, label) {
+  margin: 0;
+  font-size: var(--t-meta);
+}
+.cm-editor .cm-textfield {
+  min-height: 28px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  background: var(--lit);
+}
+.cm-editor .cm-button {
+  min-height: 28px;
+  padding: 0 var(--s2);
+  border: 0;
+  border-radius: var(--r-control);
+  background: none;
+}
+.cm-editor .cm-button:hover {
+  background: var(--pick);
+}
+.cm-editor .cm-panel.cm-search [name="close"] {
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  color: var(--soft);
+}
+
+/* Bars beside lines that differ from the code that ran. The shape says which kind. */
+.cm-state-gutter {
+  width: 11px;
+}
+.cm-state-gutter .cm-gutterElement {
+  display: flex;
+  padding: 0 0 0 5px;
+}
+.cm-bar {
+  --bar: var(--stale-light);
+  width: 3px;
+  background: var(--bar);
+}
+.cm-bar[data-kind="new"] {
+  --bar: var(--running-light);
+  width: 5px;
+  background: linear-gradient(90deg, var(--bar) 0 1.5px, transparent 1.5px 3.5px, var(--bar) 3.5px 5px);
+}
+.cm-bar[data-kind="moved"] {
+  background: repeating-linear-gradient(var(--bar) 0 4px, transparent 4px 7px);
+}
+.cm-bar[data-kind="removed"] {
+  align-self: flex-end;
+  width: 8px;
+  height: 8px;
+  background: var(--error-light);
+  clip-path: polygon(0 100%, 100% 100%, 0 0);
+}
+.cm-state-note {
+  margin-left: 3ch;
+  font: 500 var(--t-meta)/1.4 var(--words);
+  white-space: nowrap;
+  user-select: none;
+}
+.cm-state-note b {
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--stale);
+}
+.cm-state-note[data-kind="new"] b {
+  color: var(--running);
+}
+.cm-state-note[data-kind="removed"] b {
+  color: var(--error);
+}
+.cm-state-note code {
+  margin: 0 1ch;
+  font: 400 var(--t-meta) var(--code);
+  color: var(--soft);
+  display: inline-block;
+  max-width: 44ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* A clipped inline block stands on its bottom edge; this puts its letters back on the line */
+  vertical-align: -0.28em;
+}
+.cm-state-note button {
+  min-height: 24px;
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-underline-offset: 0.22em;
+}
+.cm-state-note button:hover {
+  text-decoration-color: currentColor;
+}
+/* Notes belong to the cell you are in; other cells keep only their bars */
+.cell:not([data-selected]) .cm-content .cm-state-note {
+  display: none;
+}
+@container (max-width: 720px) {
+  .cm-content .cm-state-note code {
+    display: none;
+  }
+}
+.cm-state-tip {
+  display: grid;
+  gap: var(--s1);
+  max-width: 560px;
+  padding: var(--s2) var(--s3);
+}
+.cm-state-tip .cm-state-note {
+  margin-left: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

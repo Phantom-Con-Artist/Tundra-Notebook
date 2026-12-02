@@ -1,0 +1,27 @@
+appId: io.github.phantomconartist.tundra
+productName: Tundra
+executableName: tundra-notebook
+electronDist: ../../node_modules/electron/dist
+directories:
+  output: dist
+files:
+  - out/**
+  - from: ../../packages/brand/logo
+    to: logo
+    filter: [icon.png]
+  - package.json
+  - from: ../..
+    to: .
+    filter: [LICENSE, THIRD_PARTY_NOTICES.md]
+extraResources:
+  - from: resources
+    to: .
+    filter: [python/*.py, arctic/**, mcp/**]
+asarUnpack:
+  - node_modules/node-pty/**
+npmRebuild: false
+linux:
+  target: dir
+  category: Development
+  icon: ../../packages/brand/logo/icon.png
+publish: null

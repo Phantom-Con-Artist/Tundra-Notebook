@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="resources/logo/icon.svg" width="112" alt="">
+<img src="packages/brand/logo/icon.svg" width="112" alt="">
 
 # Tundra Notebook
 
-**Notebooks that know whether their output is still true.**
+**The honest notebook.**
 
 A desktop notebook for Python. It keeps the exact code behind every run, shows what flows from cell to cell, lives in Git as plain Python, and works with the AI agents you already have.
 
@@ -125,17 +125,21 @@ Electron main   notebooks, kernels, Git, history, MCP server
 
 | Folder | What is there |
 |---|---|
-| [`src/main`](src/main) | The app's own process and its services |
-| [`src/renderer`](src/renderer) | The interface |
-| [`src/shared`](src/shared) | Types and pure logic both sides use |
-| [`resources/python`](resources/python) | The kernel bridge and the analyzer |
-| [`docs/design`](docs/design) | The design, and the reasons for it |
-| [`tests/journeys`](tests/journeys) | Scripts that drive the real app |
+| [`apps/notebook/src/main`](apps/notebook/src/main) | The app's own process and its services |
+| [`apps/notebook/src/renderer`](apps/notebook/src/renderer) | The interface |
+| [`apps/notebook/src/shared`](apps/notebook/src/shared) | Types and pure logic both sides use |
+| [`apps/notebook/resources/python`](apps/notebook/resources/python) | The kernel bridge and the analyzer |
+| [`apps/notebook/tests/journeys`](apps/notebook/tests/journeys) | Scripts that drive the real app |
+| [`apps/website`](apps/website) | The website |
+| [`apps/promo`](apps/promo) | The film on the website, made with Remotion |
+| [`packages/brand`](packages/brand) | The mark, shared by both |
+| [`docs/design`](docs/design) | The app's design, and the reasons for it |
 
 ```bash
 npm run typecheck
 npm test
 npm run build
+npm run site        # the website
 ```
 
 ## Contribute

@@ -1,0 +1,24 @@
+---
+title: Environments and packages
+description: "Which Python Tundra uses, how to give a notebook an environment of its own, and how to add packages and see which ones your cells use."
+group: Your code
+order: 3
+---
+
+## The Python you get
+
+Tundra makes a Python environment with [uv](https://docs.astral.sh/uv/) on the first start, in `~/.tundra-notebook`. New notebooks use it.
+
+## An environment for one notebook
+
+Choose **New environment for this notebook** in the Kernel menu. To switch between environments, press the kernel's name at the top right.
+
+Tundra starts a Python only if it found or made it, or you chose it. A path written inside a notebook file is never started by opening that file.
+
+## Packages
+
+Open **Packages** from the status bar.
+
+- Add or remove packages by name.
+- See which packages your cells really use, which those need, and which nothing uses.
+- When an import is missing, the panel names it.

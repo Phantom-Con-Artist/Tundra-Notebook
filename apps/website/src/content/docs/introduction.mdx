@@ -1,0 +1,36 @@
+---
+title: Introduction
+description: "Tundra is a desktop notebook for Python that keeps the code behind every run and shows when a result on screen is no longer true."
+group: Start
+order: 1
+---
+
+import { Image } from 'astro:assets'
+import stale from '@/assets/shots/stale-light.png'
+
+
+Tundra is a notebook for Python that runs on your own machine. You write code in cells, run them, and see results below. It opens and saves ordinary `.ipynb` files.
+
+What sets it apart is memory. Tundra keeps **the exact code that ran**, for every run of every cell. So it can compare that code with what is on screen now, and tell you when the two no longer agree.
+
+<Image src={stale} widths={[800, 1400, 2000]} sizes="(min-width: 1024px) 700px, 92vw" alt="A notebook where the threshold was changed and not run. The ring beside the cell is open and amber, and the plot below it is marked as having old input." />
+
+## The ring
+
+Every code cell has a ring in the left margin, around the number of its last run.
+
+- **Closed**: the output belongs to this code.
+- **Open**: the code changed after it ran. The line that changed shows what really ran.
+- **Broken**: the last run failed.
+
+Cells that used a value from a changed cell are told, too. They say **OLD INPUT**.
+
+## What Tundra does not do
+
+It does not run cells by itself, and it does not ask you to write code in a new way. It tells you what is out of date, and you decide when to run it.
+
+## Where to go next
+
+- [Install Tundra](../install/)
+- [Make your first notebook](../first-notebook/)
+- [Learn what each state means](../states/)

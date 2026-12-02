@@ -1,0 +1,10 @@
+{
+  "name": "@tundra/brand",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "The mark, shared by the app and the website",
+  "exports": {
+    "./logo/*": "./logo/*"
+  }
+}

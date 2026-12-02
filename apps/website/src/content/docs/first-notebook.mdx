@@ -1,0 +1,50 @@
+---
+title: Your first notebook
+description: "Make a notebook in Tundra, run a cell, change it, see the ring open, and run it again. A five minute tour of the things you use every day."
+group: Start
+order: 3
+---
+
+import { Image } from 'astro:assets'
+import vault from '@/assets/shots/vault-light.png'
+
+
+## Make a notebook
+
+Tundra opens on the **vault**, your folder of notebooks. Choose **New notebook**, or press <kbd class="kbd">Ctrl+N</kbd>.
+
+<Image src={vault} widths={[800, 1400, 2000]} sizes="(min-width: 1024px) 700px, 92vw" alt="The vault. Notebooks are grouped by day, each with a ring that has one arc for each of its cells." />
+
+Each notebook in the list has a ring with one arc for each code cell. A red arc is a cell that failed. So you know what state you left it in before you open it.
+
+## Run a cell
+
+Type this in the first cell:
+
+```python
+threshold = 0.5
+scores = [0.2, 0.4, 0.6, 0.9]
+[s for s in scores if s >= threshold]
+```
+
+Press <kbd class="kbd">Shift+Enter</kbd>. The ring closes around the number 1, and the result appears below.
+
+## Change it
+
+Change `0.5` to `0.3`, and do not run it. Three things happen at once:
+
+1. The ring opens, and the cell says **STALE**.
+2. The line says what ran: `threshold = 0.5`, with **Revert** beside it.
+3. The result below turns softer, because it is from the code before your edit.
+
+Add a comment instead, and nothing happens. A comment does not change what the code does.
+
+## Make it true again
+
+Press <kbd class="kbd">Ctrl+Shift+Enter</kbd> to run everything that is stale. The ring closes.
+
+To go back to what ran, put the cursor on the line and press <kbd class="kbd">Ctrl+Alt+Z</kbd>.
+
+## Find your way
+
+Press <kbd class="kbd">Ctrl+P</kbd> to go to any cell, notebook or command. Press <kbd class="kbd">H</kbd> to see every key.

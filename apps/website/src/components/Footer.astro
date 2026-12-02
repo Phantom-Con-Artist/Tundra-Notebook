@@ -1,0 +1,26 @@
+---
+import mark from '@tundra/brand/logo/mark.svg?raw'
+import { REPO, to } from '@/lib/site'
+const columns = [
+  ['Tundra', [['/', 'Overview'], ['/about/', 'About'], ['/faq/', 'Questions'], ['/privacy/', 'Privacy']]],
+  ['Learn', [['/docs/install/', 'Install'], ['/docs/first-notebook/', 'Your first notebook'], ['/docs/shortcuts/', 'Keyboard shortcuts'], ['/docs/', 'All documentation']]],
+  ['Project', [[REPO, 'GitHub'], [`${REPO}/issues`, 'Report a bug'], [`${REPO}/blob/main/CONTRIBUTING.md`, 'Contribute'], [`${REPO}/blob/main/SECURITY.md`, 'Security']]]
+] as const
+---
+<footer data-ground="night" class="pb-10 pt-20">
+  <div class="wrap">
+    <div class="grid gap-12 md:grid-cols-[1.6fr_repeat(3,1fr)]">
+      <div>
+        <span class="block size-9" set:html={mark.replace('role="img" aria-label="Tundra"', 'aria-hidden="true" width="36" height="36"')} />
+        <p class="mt-5 max-w-[30ch] text-soft">The honest notebook for Python.</p>
+      </div>
+      {columns.map(([title, links]) => (
+        <nav aria-label={title}>
+          <p class="font-semibold">{title}</p>
+          <ul class="mt-3">{links.map(([href, label]) => <li><a class="inline-flex min-h-9 items-center text-soft hover:text-ink" href={href.startsWith('http') ? href : to(href)}>{label}</a></li>)}</ul>
+        </nav>
+      ))}
+    </div>
+    <p class="meta mt-16 border-t border-line pt-6">MIT License © 2026 Subhradeep Sarkar. Tundra is an independent project. It is not affiliated with Project Jupyter, Kaggle or any agent provider.</p>
+  </div>
+</footer>

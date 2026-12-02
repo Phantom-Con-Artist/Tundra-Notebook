@@ -1,0 +1,35 @@
+---
+title: Running cells
+description: "Run one cell, only the stale ones, a cell with everything it needs, or everything that uses it. Stop, restart, and what happens with errors."
+group: The notebook
+order: 2
+---
+
+## Run one cell
+
+| Key | What happens |
+|---|---|
+| <kbd class="kbd">Shift+Enter</kbd> | Run, and go to the next cell |
+| <kbd class="kbd">Ctrl+Enter</kbd> | Run, and stay |
+| <kbd class="kbd">Alt+Enter</kbd> | Run, and add a cell below |
+
+You can also press the ring.
+
+## Run just what is needed
+
+- **Run stale cells** (<kbd class="kbd">Ctrl+Shift+Enter</kbd>) runs everything that is out of date.
+- **Run this and what it needs** (<kbd class="kbd">Ctrl+Alt+Enter</kbd>) runs the cells this one depends on first.
+- **Run this and what uses it** goes the other way, down to everything that stands on this cell.
+- **Run all**, **Run all above** and **Run this and below** are in the Run menu.
+
+## When a cell fails
+
+The message and its line come first, and **Go to line** puts the cursor there. The whole traceback is one press away. Cells queued after the failed one are not run.
+
+## Stop and restart
+
+- <kbd class="kbd">I</kbd> <kbd class="kbd">I</kbd> interrupts what is running.
+- <kbd class="kbd">0</kbd> <kbd class="kbd">0</kbd> restarts the kernel. Variables are lost; code and outputs stay.
+- **Force stop kernel**, in the Kernel menu, is for a kernel that does not listen.
+
+After a restart every cell is **not run**, because nothing has run in the new kernel. That is true, even when the output is still on screen.

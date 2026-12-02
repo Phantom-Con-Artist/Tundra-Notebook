@@ -33,3 +33,12 @@ The packages in [package.json](package.json) are under MIT, except:
 | @fontsource-variable/ysabeau-office, @fontsource/commit-mono | SIL Open Font License 1.1 |
 
 Names and marks of agents and services belong to their owners, and are used only to say which is which.
+
+## The website and its film
+
+- **GSAP**, under GreenSock's [standard license](https://gsap.com/standard-license), free of charge.
+- **Lenis**, **Barba.js**, **Astro**, **React** and **Tailwind CSS**, under the MIT License.
+- **Three.js** and **React Three Fiber**, under the MIT License, in the film.
+- **Remotion**, under the [Remotion License](https://www.remotion.dev/license). It makes the film and is not part of the app or the website.
+- **Ysabeau Office** and **Commit Mono**, under the SIL Open Font License.
+- The notebooks in the pictures use public data that ships with scikit-learn.

@@ -1,0 +1,205 @@
+---
+import { Image, getImage } from 'astro:assets'
+import Base from '@/layouts/Base.astro'
+import LiveCell from '@/components/LiveCell'
+import flow from '@/assets/shots/flow-dark.png'
+import agents from '@/assets/shots/agents-light.png'
+import vault from '@/assets/shots/vault-light.png'
+import poster from '@/assets/film/poster.png'
+import { FAQ } from '@/data/faq'
+import { REPO, TAGLINE, VALUE, to } from '@/lib/site'
+
+const filmPoster = await getImage({ src: poster, format: 'webp', width: 1920 })
+const asked = [FAQ[0].items[1], FAQ[0].items[2], FAQ[2].items[0], FAQ[4].items[0]]
+const COMMANDS = 'git clone https://github.com/Phantom-Con-Artist/Tundra-Notebook.git\ncd Tundra-Notebook\nnpm install\nnpm run dev'
+const jsonld = [
+  { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Tundra', alternateName: 'Tundra Notebook', description: VALUE, applicationCategory: 'DeveloperApplication', operatingSystem: 'Linux', softwareVersion: '0.1.0', license: 'https://opensource.org/license/mit', isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, url: new URL(to('/'), Astro.site).href, downloadUrl: REPO, author: { '@type': 'Person', name: 'Subhradeep Sarkar' } },
+  { '@context': 'https://schema.org', '@type': 'WebSite', name: 'Tundra', url: new URL(to('/'), Astro.site).href }
+]
+const states = [
+  { state: 'fresh', n: '3', v: '0.50', out: '61 found, 3 missed, 0 needless biopsies', say: 'You run the cell. Output and code agree, so the ring is closed.' },
+  { state: 'stale', n: '3', v: '0.25', out: '61 found, 3 missed, 0 needless biopsies', say: 'You change the code. The ring opens, and the old result says it is old.' },
+  { state: 'fresh', n: '4', v: '0.25', out: '64 found, 0 missed, 3 needless biopsies', say: 'You run it again. The result is true, and the ring closes.' }
+]
+---
+<Base title="Tundra: the honest notebook for Python" description="Tundra is a free desktop notebook for Python that keeps the code behind every run and shows when output no longer matches. Opens ordinary .ipynb files." kind="home" ground="shade" jsonld={jsonld}>
+  <canvas data-ice aria-hidden="true"></canvas>
+
+  <section data-hero class="relative flex min-h-[100svh] flex-col justify-center opening pb-14">
+    <svg class="hero-ring" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="url(#spectrum)" stroke-width="1.4" opacity=".55" /></svg>
+    <div class="wrap relative">
+      <h1 class="text-center text-[length:var(--fs)] leading-[0.95]" aria-label={TAGLINE}>
+        <span data-line class="block">The honest</span>
+        <span data-line class="block">notebook.</span>
+      </h1>
+      <div class="mx-auto opening-after flex max-w-[1080px] flex-col items-center gap-8 text-center">
+        <p data-after class="lead max-w-[54ch]">{VALUE}</p>
+        <div data-after class="flex flex-wrap justify-center gap-3">
+          <a class="button solid" href={REPO}>Get Tundra on GitHub</a>
+          <a class="button glass" href={to('/docs/')}>Read the docs</a>
+        </div>
+        <p data-after class="meta">Free and open source. Opens ordinary .ipynb files. Made for Linux.</p>
+      </div>
+    </div>
+  </section>
+
+  <section data-stage class="relative flex min-h-[100svh] flex-col justify-center" aria-labelledby="stage-title">
+    <h2 id="stage-title" class="sr-only">How the ring works</h2>
+    <div class="stage-moving wrap w-full max-w-[1180px] gap-[clamp(2.5rem,7vh,5rem)]" aria-hidden="true">
+      <div class="relative h-[clamp(7rem,15vh,9rem)] text-[length:clamp(1.9rem,3.6vw,3.4rem)] font-light leading-[1.08] tracking-[-0.02em]">
+        {states.map((s) => <p data-say class="say"><span>{s.say}</span></p>)}
+      </div>
+      <div data-cell class="cell stage-cell" data-state="fresh">
+        <div><div data-target class="stage-ring"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" pathLength="100" /></svg><span data-count>3</span><span class="state-word">STALE</span></div></div>
+        <div class="min-w-0">
+          <div class="cell-code">threshold = <span class="tok-n" data-value>0.50</span><span class="ran" data-ran style="opacity:0"><b>CHANGED</b> ran: <code>threshold = 0.50</code></span>{'\n'}screen(model, X_test, threshold)</div>
+          <div class="cell-out"><span data-out data-old={states[0].out} data-new={states[2].out}>{states[0].out}</span><div class="cell-why min-h-7" data-why style="opacity:0">From the code that ran before this edit.</div></div>
+        </div>
+      </div>
+      <p class="meta text-center">Real results: a logistic regression on the Wisconsin breast cancer data, 171 held-out samples.</p>
+    </div>
+    <ol class="stage-still wrap section max-w-[980px] gap-16 grid">
+      {states.map((s) => (
+        <li>
+          <p class="mb-6 text-[1.6rem] font-light leading-snug">{s.say}</p>
+          <div class="cell" data-state={s.state}>
+            <div><div class="run-ring"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" pathLength="100" /></svg><span>{s.n}</span></div><span class="state-word">{s.state === 'stale' ? 'STALE' : ''}</span></div>
+            <div class="min-w-0"><div class="cell-code">threshold = <span class="tok-n">{s.v}</span>{'\n'}screen(model, X_test, threshold)</div><div class="cell-out">{s.out}</div></div>
+          </div>
+        </li>
+      ))}
+    </ol>
+  </section>
+
+  <section data-ground="lit" data-try class="section rounded-t-[2.5rem]" aria-labelledby="try-title">
+    <div class="wrap">
+      <div class="mx-auto mb-16 max-w-[860px]">
+        <h2 id="try-title" class="text-[length:var(--text-title)]" data-rise>Now you. Move it, and watch the ring.</h2>
+        <p class="lead mt-6 max-w-[56ch]" data-rise>In an ordinary notebook the old result would stay, looking as true as before. Three missed tumours would still read as three.</p>
+      </div>
+      <LiveCell client:load />
+    </div>
+  </section>
+
+  <section data-ground="night" class="section" aria-labelledby="film-title">
+    <div class="wrap">
+      <h2 id="film-title" class="max-w-[16ch] text-[length:var(--text-title)]" data-rise>Tundra in thirty seconds.</h2>
+    </div>
+    <div class="mx-auto mt-14 w-full max-w-[1760px] px-[var(--gutter)]">
+      <div class="film" data-film>
+        <video preload="none" playsinline poster={filmPoster.src} width="1920" height="1080" aria-label="A number in a cell is changed. Drops of ice become a ring, the ring opens because the result is old, the cell is run again and the ring closes. Then a flight through the panels of Tundra.">
+          <source src={to('/tundra-film.mp4')} type="video/mp4" />
+        </video>
+        <button type="button" class="glass" aria-label="Play the film"><svg viewBox="0 0 16 16" class="ml-1 size-9 fill-current" aria-hidden="true"><path d="M4.5 2.8v10.4a.6.6 0 0 0 .9.5l8.3-5.2a.6.6 0 0 0 0-1L5.4 2.3a.6.6 0 0 0-.9.5Z" /></svg></button>
+      </div>
+      <p class="meta mt-5">Made from the real app and public data. No sound.</p>
+    </div>
+  </section>
+
+  <section data-ground="night" class="section overflow-clip !pt-0" aria-labelledby="flow-title">
+    <div class="wrap grid items-center gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
+      <div>
+        <h2 id="flow-title" class="text-[length:var(--text-title)]" data-rise>See what hands what to whom.</h2>
+        <p class="lead mt-7" data-rise>Tundra reads your code as you type and draws it: which cell loads, which one trains, and the names that travel between them. When one cell changes, you see everything that now stands on old ground.</p>
+        <p class="mt-7" data-rise><a class="link" href={to('/docs/flow/')}>How Flow works</a></p>
+      </div>
+      <div class="bleed-right"><Image class="shot !rounded-r-none" src={flow} widths={[900, 1500, 2200]} sizes="(min-width: 1024px) 66vw, 100vw" alt="The Flow panel beside a notebook. The Threshold cell is stale, and the two cells that use its values are marked as having old input." loading="lazy" /></div>
+    </div>
+  </section>
+
+  <section data-ground="shade" class="section" aria-labelledby="git-title">
+    <div class="wrap">
+      <div class="grid gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end">
+        <h2 id="git-title" class="text-[length:var(--text-title)]" data-rise>Git sees Python. Not a wall of output.</h2>
+        <p class="lead" data-rise>Git tracks <code>name.nb.py</code>, your code and text as plain Python. Outputs stay on your machine, so running a notebook is never a change. Branches merge by cell, and no conflict marks reach a file.</p>
+      </div>
+      <div class="mt-16 grid gap-6 lg:grid-cols-2" data-rise>
+        <figure class="min-w-0">
+          <figcaption class="mb-3 font-semibold">A change in an ordinary notebook, shortened</figcaption>
+          <div class="terminal h-[15rem] overflow-hidden lg:h-[21rem] !text-[0.82rem] text-faint" style="mask-image:linear-gradient(#000 55%,transparent)" aria-hidden="true">{`-   "execution_count": 3,
++   "execution_count": 6,
+    "outputs": [
+     {
+      "data": {
+-      "image/png": "iVBORw0KGgoAAAANSUhEUgAAAvoAAAFaCAYAAABfM…
++      "image/png": "iVBORw0KGgoAAAANSUhEUgAAAvoAAAFaCAYAAABfN…
+       "text/plain": [
+        "<Figure size 806x351 with 1 Axes>"
+       ]
+      },
+      "metadata": {},
+-    "threshold = 0.50\\n",
++    "threshold = 0.25\\n",
+     "flagged = risk >= threshold"`}</div>
+          <p class="sr-only">Run numbers, pictures as text, and somewhere among them the one line you changed.</p>
+        </figure>
+        <figure class="min-w-0">
+          <figcaption class="mb-3 font-semibold">The same change in Tundra</figcaption>
+          <div class="terminal grid content-center lg:h-[21rem] !text-[clamp(0.95rem,1.7vw,1.5rem)] !leading-[2]"><div><span class="text-faint">  # %% </span>{'\n'}<span style="color:var(--error, oklch(0.49 0.18 25))">- threshold = 0.50</span>{'\n'}<span class="text-fresh">+ threshold = 0.25</span>{'\n'}  flagged = risk &gt;= threshold</div></div>
+        </figure>
+      </div>
+      <p class="mt-8"><a class="link" href={to('/docs/git/')}>Git for notebooks</a></p>
+    </div>
+  </section>
+
+  <section data-ground="lit" class="section overflow-clip" aria-labelledby="agents-title">
+    <div class="wrap grid items-center gap-x-20 gap-y-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+      <div class="bleed-left order-2 lg:order-1"><Image class="shot !rounded-l-none" src={agents} widths={[900, 1500, 2200]} sizes="(min-width: 1024px) 58vw, 100vw" alt="An agent in the side panel has run the cells that were out of date and added one more. The new cell is marked, with Keep and Undo below it." loading="lazy" /></div>
+      <div class="order-1 lg:order-2">
+        <h2 id="agents-title" class="text-[length:var(--text-title)]" data-rise>Agents, in plain sight.</h2>
+        <p class="lead mt-7" data-rise>Bring the command-line agent you already use: Claude Code, Codex, Antigravity, OpenCode, Muse or Grok. It works in the notebook you are looking at. You watch each edit and run, and you keep or undo any of them.</p>
+        <p class="mt-6 text-soft" data-rise>In <b class="text-ink">Ask</b> mode, an agent gets only the 21 tools that read. The other 23 are not offered at all.</p>
+        <p class="mt-7" data-rise><a class="link" href={to('/docs/agents/')}>Working with agents</a></p>
+      </div>
+    </div>
+  </section>
+
+  <section data-ground="shade" class="section" aria-labelledby="inside-title">
+    <div class="wrap">
+      <h2 id="inside-title" class="max-w-[18ch] text-[length:var(--text-title)]" data-rise>The rest of a working day.</h2>
+      <ul class="rows mt-16">
+        <li><h3 class="text-[1.45rem]">Run only what is needed</h3><p class="text-soft">Run a cell with everything it depends on, or everything that depends on it. Or run just what is stale, with <span class="kbd">Ctrl+Shift+Enter</span>.</p></li>
+        <li><h3 class="text-[1.45rem]">Every version of every cell</h3><p class="text-soft">The code of each run is kept. Compare two runs, go back to the last good one, put a deleted cell back.</p></li>
+        <li><h3 class="text-[1.45rem]">Look inside your data</h3><p class="text-soft">Columns and missing values of a table. Shape, device, NaN counts and gradients of a tensor. Nothing is computed until you ask.</p></li>
+        <li><h3 class="text-[1.45rem]">Memory, run by run</h3><p class="text-soft">What a cell added in RAM and GPU memory, with live meters and a button to free what nothing uses.</p></li>
+        <li><h3 class="text-[1.45rem]">Any Jupyter server</h3><p class="text-soft">Run on another machine, such as Kaggle with its GPUs. The address is a key, so it stays in memory.</p></li>
+      </ul>
+      <Image class="shot mt-20" src={vault} widths={[900, 1400, 2400]} sizes="(min-width: 1400px) 1270px, 92vw" alt="The vault: notebooks grouped by day. Each has a ring with one arc per cell, and one shows a failed cell in red." loading="lazy" />
+    </div>
+  </section>
+
+  <section data-ground="night" class="flex min-h-[92svh] items-center section" aria-labelledby="private-title">
+    <div class="wrap text-center">
+      <h2 id="private-title" class="text-[length:var(--text-hero)] leading-[1]" data-rise>No account.<br />No telemetry.<br />No cloud.</h2>
+      <p class="lead mx-auto mt-10 max-w-[52ch]" data-rise>Your notebooks stay on your machine. Opening one never starts a Python that the file names. An agent you connect follows its own provider’s terms, and Tundra says so.</p>
+      <p class="mt-8" data-rise><a class="link" href={to('/privacy/')}>Privacy, in full</a></p>
+    </div>
+  </section>
+
+  <section data-ground="shade" id="start" class="section" aria-labelledby="start-title">
+    <div class="wrap grid gap-x-20 gap-y-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]">
+      <div>
+        <h2 id="start-title" class="text-[length:var(--text-title)]" data-rise>Four lines to the first cell.</h2>
+        <p class="lead mt-7" data-rise>Tundra is young and has no installer yet. It is developed and tested on Linux; Windows and macOS are not tested.</p>
+        <p class="mt-6 text-soft" data-rise>You need Node.js 22 or newer, uv, Git, and a C++ compiler with Python for the terminal.</p>
+      </div>
+      <div class="min-w-0">
+        <div class="terminal !text-[0.94rem]">{COMMANDS}</div>
+        <div class="mt-6 flex flex-wrap gap-3">
+          <button type="button" class="button solid" data-copy={COMMANDS}><span aria-live="polite">Copy the commands</span></button>
+          <a class="button glass" href={to('/docs/install/')}>Install, step by step</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section data-ground="lit" class="section" aria-labelledby="asked-title">
+    <div class="wrap grid gap-x-20 gap-y-10 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
+      <div>
+        <h2 id="asked-title" class="text-[length:var(--text-title)]" data-rise>Often asked</h2>
+        <p class="mt-7"><a class="link" href={to('/faq/')}>All questions</a></p>
+      </div>
+      <div>{asked.map((f) => <details class="q"><summary>{f.q}</summary><div class="prose text-soft">{f.a.map((p) => <p>{p}</p>)}</div></details>)}</div>
+    </div>
+  </section>
+</Base>

@@ -1,0 +1,32 @@
+---
+title: Variables and memory
+description: "See what the kernel holds: columns and missing values of tables, shapes and gradients of tensors, weights of models, and memory for each run."
+group: Your code
+order: 2
+---
+
+import { Image } from 'astro:assets'
+import variables from '@/assets/shots/variables-light.png'
+
+
+Open **Variables** from the status bar. It lists what the kernel holds, where each value came from, and which cells use it.
+
+<Image src={variables} widths={[800, 1400, 2000]} sizes="(min-width: 1024px) 700px, 92vw" alt="The Variables panel with a table open. It lists the columns with their types and missing values." />
+
+## Look inside
+
+Press a variable to open it.
+
+- **Tables**: rows, columns, types, missing values and ranges.
+- **Arrays and tensors**: shape, type, device, range, and how many values are NaN or infinite.
+- **Models**: parameters, gradients and bad weights.
+
+Nothing is computed until you ask, and looking changes nothing.
+
+## Unused and left over
+
+A value is **unused** when no cell reads it. It is **left over** when the cell that made it is gone, so a fresh start would not have it.
+
+## Memory
+
+Press CPU, RAM or GPU in the status bar for the meters. Each run says what it added in RAM and GPU memory. **Free memory** collects garbage and gives cached GPU memory back. Your variables stay.

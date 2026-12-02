@@ -1,0 +1,25 @@
+{
+  "name": "@tundra/promo",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "dev": "remotion studio",
+    "render": "remotion render src/index.ts Film ../website/public/tundra-film.mp4 --codec h264 --crf 23 --muted --gl=angle-egl"
+  },
+  "dependencies": {
+    "@fontsource-variable/ysabeau-office": "^5.3.0",
+    "@remotion/cli": "4.0.548",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "remotion": "4.0.548",
+    "@remotion/three": "4.0.548",
+    "@react-three/fiber": "^9.0.0",
+    "three": "^0.180.0",
+    "@fontsource/commit-mono": "^5.3.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.180.0",
+    "@types/react": "^19.1.6"
+  }
+}

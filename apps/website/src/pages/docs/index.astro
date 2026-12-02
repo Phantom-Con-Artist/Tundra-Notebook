@@ -1,0 +1,26 @@
+---
+import { getCollection } from 'astro:content'
+import { GROUPS } from '@/content.config'
+import Base from '@/layouts/Base.astro'
+import { to } from '@/lib/site'
+const all = (await getCollection('docs')).sort((a, b) => a.data.order - b.data.order)
+---
+<Base title="Documentation" description="Learn Tundra: install it, run your first notebook, understand rings and states, and work with Git, variables, agents, remote servers and shortcuts." ground="lit">
+  <div class="wrap pb-[var(--section)] pt-[clamp(9rem,18vh,13rem)]">
+    <h1 class="text-[length:var(--text-hero)]">Documentation</h1>
+    <div class="mt-10 flex flex-wrap gap-3">
+      <a class="button solid" href={to('/docs/install/')}>Install Tundra</a>
+      <button type="button" class="button glass" data-search>Search the documentation</button>
+    </div>
+    <div class="mt-[clamp(4rem,10vh,8rem)] grid gap-20">
+      {GROUPS.map((g) => (
+        <section class="grid gap-x-20 gap-y-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,9fr)]" aria-label={g}>
+          <h2 class="text-[2.2rem]">{g}</h2>
+          <ul>{all.filter((d) => d.data.group === g).map((d) => (
+            <li class="border-t border-line last:border-b"><a class="group grid gap-x-10 gap-y-1 py-5 sm:grid-cols-[minmax(0,4fr)_minmax(0,6fr)]" href={to(`/docs/${d.id}/`)}><b class="text-[1.2rem] font-[560] group-hover:underline group-hover:decoration-1 group-hover:underline-offset-4">{d.data.title}</b><span class="text-soft">{d.data.description}</span></a></li>
+          ))}</ul>
+        </section>
+      ))}
+    </div>
+  </div>
+</Base>

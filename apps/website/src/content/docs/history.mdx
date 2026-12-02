@@ -1,0 +1,32 @@
+---
+title: History
+description: "Tundra keeps the code of every run. Compare versions of a cell, go back to the last good run, save checkpoints and put deleted cells back."
+group: The notebook
+order: 4
+---
+
+import { Image } from 'astro:assets'
+import history from '@/assets/shots/history-light.png'
+
+
+Every time a cell runs, Tundra keeps the code that ran. Open **History** from the status bar to see the versions of the selected cell.
+
+<Image src={history} widths={[800, 1400, 2000]} sizes="(min-width: 1024px) 700px, 92vw" alt="The History panel beside a notebook, listing the runs of the selected cell." />
+
+## Go back
+
+- **Revert changed line** (<kbd class="kbd">Ctrl+Alt+Z</kbd>) puts one line back to what ran.
+- **Roll back to last good run** (<kbd class="kbd">Ctrl+Alt+B</kbd>) puts the whole cell back to the newest version that ran without an error.
+- **Save cell checkpoint** keeps a version without running it.
+
+Going back never loses what you had: the code you replace is kept as well.
+
+## Compare
+
+Choose two versions to see what changed between them. You can also compare two whole runs.
+
+## Deleted cells
+
+Press <kbd class="kbd">Z</kbd> right after deleting a cell to get it back. Later, find it in History.
+
+History lives on your machine, in `~/.tundra-notebook`. It is not part of the notebook file.
