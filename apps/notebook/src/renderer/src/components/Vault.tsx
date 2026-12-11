@@ -172,6 +172,15 @@ export function Vault() {
   const [selected, setSelected] = useState<string | null>(null)
   const search = useRef<HTMLInputElement | null>(null)
   const list = useRef<HTMLDivElement | null>(null)
+  // A folder chosen in the old vault means nothing in a new one
+  const [root, setRoot] = useState<string | null>(null)
+  if (listing && listing.root !== root) {
+    setRoot(listing.root)
+    if (root !== null) {
+      setFilter('all')
+      setSelected(null)
+    }
+  }
 
   const all = useMemo(() => listing?.notebooks ?? [], [listing])
   const tree = useMemo(() => folders(all), [all])

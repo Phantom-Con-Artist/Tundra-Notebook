@@ -99,6 +99,8 @@ export interface AgentTurn {
   prompt: string
   blocks: TurnBlock[]
   status: 'running' | 'done' | 'error' | 'stopped'
+  /** The agent's own session, to carry on in the next turn. */
+  sessionId?: string
   startedAt: number
   finishedAt?: number
   usage?: UsageFields
@@ -151,4 +153,6 @@ export interface AgentSend {
   history: Array<{ prompt: string; answer: string; agentId: AgentId }>
   /** The cell the person is pointing at. */
   cellId: string | null
+  /** The agent's own session from its last turn here. Then it already knows the history. */
+  resume?: string | null
 }

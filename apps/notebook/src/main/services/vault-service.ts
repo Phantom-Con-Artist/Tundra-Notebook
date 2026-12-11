@@ -92,11 +92,12 @@ export class VaultService {
 
   root(): string {
     const saved = this.o.persistence.getPreference<unknown>('vaultPath', null)
-    return typeof saved === 'string' && isAbsolute(saved) ? saved : this.o.defaultRoot
+    // Compared as text everywhere, so one form only: "/a/b/" is "/a/b"
+    return resolve(typeof saved === 'string' && isAbsolute(saved) ? saved : this.o.defaultRoot)
   }
 
   setRoot(path: string): void {
-    this.o.persistence.setPreference('vaultPath', path)
+    this.o.persistence.setPreference('vaultPath', resolve(path))
   }
 
   async list(): Promise<VaultListing> {

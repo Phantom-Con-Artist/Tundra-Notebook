@@ -24,9 +24,10 @@ export interface AgentRun extends AgentSend {
 
 /** What the agent is told, once per run: who it is, what came before, what is asked. */
 export function composePrompt(r: AgentRun): string {
-  const parts = [BRIEFING, `The open notebook is ${JSON.stringify(r.notebookName)}.`]
+  // Carrying on in its own session: it already has the briefing and the earlier turns
+  const parts = r.resume ? [] : [BRIEFING, `The open notebook is ${JSON.stringify(r.notebookName)}.`]
   if (r.mode === 'ask') parts.push(READ_ONLY_NOTE)
-  if (r.history.length) {
+  if (r.history.length && !r.resume) {
     const turns = r.history.slice(-8).map((h) => `Person: ${h.prompt || '(opened the chat)'}\n${h.agentId}: ${h.answer.slice(0, 2500)}`)
     parts.push(`The conversation so far, oldest first. You may be taking over from another agent.\n${turns.join('\n\n')}`)
   }
@@ -56,7 +57,7 @@ export class AgentChat extends EventEmitter {
     const mcpConfigPath = join(dir, 'mcp.json')
     const url = r.mcpUrl
     writeFileSync(mcpConfigPath, JSON.stringify({ mcpServers: { 'tundra-notebook': { command: 'node', args: [r.proxyPath, '--url', url] } } }), { mode: 0o600 })
-    const launch = buildLaunch({ agentId: r.agentId, model: r.model, prompt: composePrompt(r), mode: r.mode, mcpConfigPath, proxyPath: r.proxyPath, mcpUrl: url })
+    const launch = buildLaunch({ agentId: r.agentId, model: r.model, prompt: composePrompt(r), mode: r.mode, resume: r.resume, mcpConfigPath, proxyPath: r.proxyPath, mcpUrl: url })
     const emit = (e: Record<string, unknown> & { type: AgentEvent['type'] }): void => {
       this.emit('event', { run_id: r.runId, agent_id: r.agentId, ...e } as AgentEvent)
     }

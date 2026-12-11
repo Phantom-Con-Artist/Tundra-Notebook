@@ -99,6 +99,9 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     const chatId = get().chatIds[doc.id] ?? crypto.randomUUID()
     const runId = `run-${crypto.randomUUID()}`
     const model = chosenModel(agentId)
+    // Same agent answered last: carry on in its own session, so it is one conversation and not a new start
+    const last = [...before].reverse().find((t) => t.status !== 'error')
+    const resume = last && last.agentId === agentId && last.status === 'done' ? (last.sessionId ?? null) : null
     const turn: AgentTurn = { runId, agentId, model: model ?? undefined, mode: get().mode, prompt, blocks: [], status: 'running', startedAt: Date.now() }
     set((s) => ({
       agentId,
@@ -115,7 +118,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         model,
         mode: get().mode,
         prompt,
-        opening: !before.some((t) => t.agentId === agentId && t.status === 'done'),
+        opening: !resume && !before.some((t) => t.agentId === agentId && t.status === 'done'),
+        resume,
         history: before.filter((t) => t.status !== 'error').slice(-8).map((t) => ({ prompt: t.prompt, answer: answerOf(t).slice(0, 4000), agentId: t.agentId })),
         cellId: get().withCell ? useUiStore.getState().selectedId : null
       })
@@ -306,6 +310,7 @@ function apply(ev: AgentEvent): void {
         if (t.runId !== ev.run_id) return t
         const next: AgentTurn = { ...t, blocks: foldBlocks(t.blocks, ev, now) }
         if (ev.type === 'session_info' && ev.model) next.model = ev.model
+        if (ev.type === 'session_info' && ev.session_id) next.sessionId = ev.session_id
         if (ev.type === 'usage') {
           const u = t.usage
           next.usage = {

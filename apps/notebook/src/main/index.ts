@@ -60,6 +60,7 @@ import { cliPath, connectCli, connectCommand, discoverInstalledClis } from './cl
 import { TundraMcpServer } from './mcpServer'
 import { PtyManager } from './ptyManager'
 import { AgentChat } from './services/agent-chat'
+import { forgetSessions, sessionsOf } from './services/agent-sessions'
 import { listModels } from './services/agent-models'
 import { CellHistory } from './services/cell-history'
 import { CodeAnalyzer } from './services/code-analyzer'
@@ -601,7 +602,13 @@ function registerIpc(): void {
   ipcMain.handle('agent:rename-chat', (_e, chatId: unknown, title: unknown) =>
     persistence.renameChat(parseOrThrow(ChatIdSchema, chatId, 'agent:rename-chat.chatId'), parseOrThrow(ChatTitleSchema, title, 'agent:rename-chat.title'))
   )
-  ipcMain.handle('agent:delete-chat', (_e, chatId: unknown) => persistence.deleteChat(parseOrThrow(ChatIdSchema, chatId, 'agent:delete-chat')))
+  ipcMain.handle('agent:delete-chat', (_e, chatId: unknown) => {
+    const id = parseOrThrow(ChatIdSchema, chatId, 'agent:delete-chat')
+    const kept = sessionsOf(persistence.getChat(id))
+    persistence.deleteChat(id)
+    // The agents' own copies go too, but never hold up or fail the delete
+    void forgetSessions(kept, cliPath).catch(() => undefined)
+  })
   ipcMain.handle('cli:connect-command', (_e, id: unknown) => {
     const c = connectCommand(parseOrThrow(CliIdSchema, id, 'cli:connect-command'), stdioProxyPath())
     return c ? [c.command, ...c.args].join(' ') : null

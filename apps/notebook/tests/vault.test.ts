@@ -206,3 +206,28 @@ describe('drafts', () => {
     expect((await t.vault.list()).drafts).toEqual([])
   })
 })
+
+describe('a vault folder chosen with a trailing slash', () => {
+  // KDE's folder picker can answer "/home/me/Notes/"
+  it('creates, lists and opens notebooks there', async () => {
+    const t = setup()
+    mkdirSync(t.root, { recursive: true })
+    t.vault.setRoot(t.root + '/')
+    await t.vault.create('fresh')
+    expect(existsSync(join(t.root, 'fresh.ipynb'))).toBe(true)
+    await t.vault.create('inner', 'sub')
+    expect(existsSync(join(t.root, 'sub/inner.ipynb'))).toBe(true)
+    const listing = await t.vault.list()
+    expect(listing.root).toBe(t.root)
+    expect(listing.notebooks.every((n) => n.inVault)).toBe(true)
+    await t.vault.assertKnown(join(t.root, 'fresh.ipynb'))
+  })
+
+  it('reads a slash already saved by an older version', async () => {
+    const t = setup()
+    mkdirSync(t.root, { recursive: true })
+    t.persistence.setPreference('vaultPath', t.root + '/')
+    await t.vault.create('fresh')
+    expect(t.vault.root()).toBe(t.root)
+  })
+})

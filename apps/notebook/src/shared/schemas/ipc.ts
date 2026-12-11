@@ -130,7 +130,9 @@ export const AgentSendSchema = z.object({
   history: z
     .array(z.object({ prompt: z.string().max(50_000), answer: z.string().max(200_000), agentId: AgentIdSchema }))
     .max(40),
-  cellId: CellIdSchema.nullable()
+  cellId: CellIdSchema.nullable(),
+  /** The agent's own session to carry on, so it keeps its context. Goes to a command line: never an option. */
+  resume: z.string().regex(/^[A-Za-z0-9][\w.:-]{0,127}$/).nullable().optional()
 })
 export const ChatIdSchema = z.string().regex(/^[\w-]{1,64}$/)
 export const ChatTitleSchema = z.string().trim().min(1).max(200)
